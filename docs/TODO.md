@@ -4,12 +4,12 @@
 
 ## 当前焦点（Active Handoff）
 
-- **阶段锚点**：DESIGN.md 第 8 节 M0–M3 全部完成，M4 的 `better-interface` 评审、无障碍与对比度实测、多端/子路径浏览器截图验收及安全/缓存响应头示例全部完成；**仅剩实际服务器部署（待创始人拍板入口）**
-- **Git 状态**：main；公开仓库 `https://github.com/entropyleap/meme4u`；M0–M4 所有代码、测试与文档均已提交推送
-- **代码断点**：无半成品。`pnpm typecheck` 0 错误、`pnpm test` 9 文件 42 个测试全通过、`pnpm build` 成功（含 1,594 个同源 Fluent Emoji Flat SVG、WOFF2 字体切片、GIF 解码/编码双 Worker）；零 Svelte 4 遗留语法
-- **避坑备忘**：TypeScript 7 与 svelte-check 不配套，保持 6.x；Tailwind `@theme inline` 里的变量名不能和 `:root` 语义令牌同名；字体 CSS 保持 `src/lib/font-faces.ts` 异步加载；组件键盘事件处理后需 `stopPropagation()` 并在全局 `onKeydown` 检查 `event.defaultPrevented` 避免方向键误微调图层
-- **M4 浏览器验收（本机 Chrome 无头模式，构建产物挂载 `/meme4u/` 子路径 + 响应头 + CSP）**：13 组浅/深色对比度实测全通过；所有可见按钮均有可访问名称、所有输入均有绑定标签；ARIA 标签页支持方向键切换且不触发图层误微调；`prefers-reduced-motion` 下 GIF 默认不自动播放；个人贴纸删除按钮达 24×24px；375px 与 320px 窄屏均零横向溢出；`/meme4u/` 子路径零 404；全程零第三方网络请求、零控制台报错、零 CSP 违规
-- **下一步第一件事**：请创始人确认部署入口（`tools.37degsi.com/meme4u/` 或独立子域名 `meme4u.37degsi.com`）及目标服务器，确认后再同步 `dist/` 并配置边缘反代响应头上线
+- **阶段锚点**：DESIGN.md 第 8 节 M0–M4 全部完成，V1 已上线公开实例 `https://tools.37degsi.com/meme4u/`
+- **Git 状态**：main；公开仓库 `https://github.com/entropyleap/meme4u`；多阶段 Docker 静态镜像（`Dockerfile` + `infra/Caddyfile` + `docker-compose.prod.yml`）已入库
+- **代码断点**：无半成品。`pnpm typecheck` 0 错误、`pnpm test` 9 文件 42 个测试全通过、`pnpm build` 成功；零 Svelte 4 遗留语法
+- **部署状态**：`https://tools.37degsi.com/meme4u/` 已上线运行（独立只读非 root `caddy:2-alpine` 静态容器，仅绑定回环端口，由共享边缘反代按子路径剥离前缀转发；`/meme4u` 自动 308 跳转 `/meme4u/`）。线上已核验 HSTS、`Permissions-Policy`、`Referrer-Policy`、`X-Content-Type-Options`、`X-Frame-Options`、`/assets/*` 与 `/emoji/svg/*` 的 `immutable` 缓存及 `index.html` 的 `no-cache`；原有 `brain.37degsi.com` 与 `tools.37degsi.com/xgrab/` 均正常不受影响。注意：边缘自动注入的 Cloudflare Web Analytics beacon 被严格 CSP 拦截（符合零第三方分析脚本承诺；如希望控制台连该条拦截提示也不出现，可在 Cloudflare 后台对该路径关闭自动注入，或更新 DESIGN 决策后放行）
+- **避坑备忘**：TypeScript 7 与 svelte-check 不配套，保持 6.x；Tailwind `@theme inline` 里的变量名不能和 `:root` 语义令牌同名；字体 CSS 保持 `src/lib/font-faces.ts` 异步加载；组件键盘事件处理后需 `stopPropagation()` 并在全局 `onKeydown` 检查 `event.defaultPrevented`；单文件 bind-mount 的 Caddyfile 须原地覆写并重启容器避免旧 inode
+- **下一步第一件事**：长期实际使用验证 V1，收集反馈后再规划 V1.x（如视频转 GIF、多图合成 GIF、模板库等）
 
 ## 待办队列
 
@@ -21,7 +21,7 @@
 - [x] M2：Fluent Emoji Flat 托盘、个人贴纸、关于页
 - [x] M3：GIF 管线（DESIGN 5.4）
 - [x] M4：better-interface 评审、无障碍与对比度实测、多端/子路径截图验收、安全响应头与缓存策略文档
-- [ ] M4：确认部署入口与目标服务器后同步 `dist/` 上线（不经创始人同意不碰主站 VPS）
+- [x] M4：部署上线 `https://tools.37degsi.com/meme4u/` 并完成线上复核
 
 ## 已知问题
 
