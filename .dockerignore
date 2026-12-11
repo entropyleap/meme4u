@@ -1,0 +1,9 @@
+.git
+node_modules
+dist
+coverage
+.env
+.env.*
+docs/OPS.md
+*.log
+.DS_Store
