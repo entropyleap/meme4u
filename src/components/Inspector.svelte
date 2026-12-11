@@ -90,7 +90,17 @@
       </select>
     </div>
 
-    <NumberField id="text-size" label={t('field.size')} value={layer.fontSize} min={6} max={2000} slider suffix="px" onchange={(v) => text({ fontSize: v })} />
+    <NumberField
+      id="text-size"
+      label={t('field.size')}
+      value={layer.fontSize}
+      min={6}
+      max={2000}
+      sliderMax={doc ? Math.max(200, Math.round(doc.background.width * 0.3)) : 300}
+      slider
+      suffix="px"
+      onchange={(v) => text({ fontSize: v })}
+    />
 
     <div class="flex items-end justify-between gap-3">
       <div>

@@ -94,6 +94,9 @@
   class="sheet m-auto w-[min(36rem,calc(100%-2rem))] rounded-2xl border border-separator bg-panel p-0 text-ink shadow-[var(--shadow-raised)]"
   aria-labelledby="export-title"
   onclose={onClose}
+  onclick={(event) => {
+    if (event.target === dialog) open = false;
+  }}
 >
   <div class="flex flex-col gap-4 p-5">
     <div class="flex items-center justify-between">

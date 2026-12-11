@@ -4,12 +4,12 @@
 
 ## 当前焦点（Active Handoff）
 
-- **阶段锚点**：DESIGN.md 第 8 节 M0 已完成（仓库、骨架、三件套文档、主题、i18n、空状态页、CSP、浏览器验收与首次推送全部完成）；下一阶段为 M1 静态图编辑验收
-- **Git 状态**：main；公开仓库 `https://github.com/entropyleap/meme4u`；首提交 `84cffc6` 已推送
-- **代码断点**：骨架完成，`pnpm typecheck` 0 错误、`pnpm test` 30 个通过、`pnpm build` 成功。M1 的代码已提前写成草稿（`src/lib/editor.svelte.ts`、`src/components/Workspace.svelte` 等），**从未在浏览器中打开验证**
+- **阶段锚点**：DESIGN.md 第 8 节 M1 静态图编辑已完成浏览器验收与修复，进入 M2 贴纸与表情
+- **Git 状态**：main；公开仓库 `https://github.com/entropyleap/meme4u`
+- **代码断点**：M1 验收通过并已修复多项问题（多行顶部/底部字幕自动防裁切、Undo/Redo 保留选中状态、字号滑块按画布宽度自适应上限、375px 窄屏顶栏零横向溢出、Anton 混排中文强制加载思源黑体 900、导出弹窗点遮罩关闭、非图片拖放错误提示）。`pnpm typecheck` 0 错误、`pnpm test` 30 个通过、`pnpm build` 成功
 - **避坑备忘**：TypeScript 7 与 svelte-check 不配套，保持 6.x；Tailwind `@theme inline` 里的变量名不能和 `:root` 语义令牌同名（会自引用失效），语义令牌已改为 `--color-text-on-accent`、`--color-status-danger`；字体 CSS 若并进主样式表会让首屏 CSS 变成 131KB gzip，必须保持 `src/lib/font-faces.ts` 异步加载
-- **M0 浏览器验收（本机 Chrome 无头模式，构建产物 + CSP）**：浅/深色、中/英文空状态截图正常；无存储时跟随系统深色；存储的主题优先于系统且防闪烁脚本在 CSP 下正常执行；主题/语言切换同步 `data-theme`、`<html lang>`、标题、`localStorage` 和按钮标签；Anton 与思源黑体中文切片都已加载；390px 无横向溢出；拖入文件时贴纸变黄底“松手即可打开”；减弱动态效果时只淡入；Tab 键焦点环浅色黑 / 深色黄；控制台零报错、零 CSP 违规
-- **下一步第一件事**：进入 M1 浏览器逐项验收（`pnpm dev`，打开 `http://127.0.0.1:5175`，按 `DESIGN.md` 第 2 节第 1–5、8–11 条逐项检查并修复问题）
+- **M1 浏览器验收（本机 Chrome 无头模式，构建产物 + CSP）**：800×600 PNG 导入与原分辨率 PNG/JPG 导出一致；中英混排换行与思源黑体加载正常；顶部配文栏自动扩展画布到 800×750 并保持已有图层相对位置；文本框聚焦时 Delete 不误删图层；方向键微调/复制/撤销/重做/删除均正常；SVG 拖放被拒并弹错；双击文字聚焦输入框；375px 窄屏无横向溢出；控制台零报错、零 CSP 违规
+- **下一步第一件事**：实现 M2（Fluent Emoji Flat 托盘、个人贴纸 IndexedDB 持久化、关于页许可证）
 
 ## 待办队列
 
@@ -17,7 +17,7 @@
 - [x] M0：三件套文档、MIT LICENSE、中英 README、父级 `AGENTS.md` 登记
 - [x] M0：浏览器验收空状态页、主题与语言切换、构建产物 CSP
 - [x] M0：首次提交，建 GitHub 公开仓库 `entropyleap/meme4u` 并推送
-- [ ] M1：浏览器逐项验收 DESIGN 第 2 节第 1–5、8–11 条，修复问题
+- [x] M1：浏览器逐项验收 DESIGN 第 2 节第 1–5、8–11 条，修复问题
 - [ ] M2：Fluent Emoji Flat 托盘、个人贴纸、关于页
 - [ ] M3：GIF 管线（DESIGN 5.4）
 - [ ] M4：评审、截图验收、响应头、部署（入口待定：独立子域名或 `tools.37degsi.com/meme4u/`）

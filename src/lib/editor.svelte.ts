@@ -3,7 +3,8 @@ import { i18n, t, type MessageKey } from './i18n.svelte';
 import { decodeImage, ImportError } from './io/import';
 import { History } from './model/history';
 import type { FontId, ImageLayer, Layer, MemeDoc, Padding, TextLayer } from './model/types';
-import { measureTextUnit } from './render/render';
+import { measureLayer, measureTextUnit } from './render/render';
+import { docSize } from './render/geometry';
 import { notify } from './toast.svelte';
 
 interface Asset {
@@ -57,6 +58,11 @@ function importErrorKey(error: unknown): MessageKey {
   return 'error.decodeFailed';
 }
 
+interface HistoryEntry {
+  doc: MemeDoc;
+  selectedId: string | null;
+}
+
 class Editor {
   doc = $state<MemeDoc | null>(null);
   selectedId = $state<string | null>(null);
@@ -75,14 +81,18 @@ class Editor {
   selected: Layer | null = $derived(this.doc?.layers.find((layer) => layer.id === this.selectedId) ?? null);
 
   #assets = new Map<string, Asset>();
-  #history = new History<MemeDoc>();
-  #gestureBefore: MemeDoc | null = null;
+  #history = new History<HistoryEntry>();
+  #gestureBefore: HistoryEntry | null = null;
   #gestureChanged = false;
 
   image = (assetId: string): ImageBitmap | undefined => this.#assets.get(assetId)?.bitmap;
 
   snapshot(): MemeDoc {
     return $state.snapshot(this.doc) as MemeDoc;
+  }
+
+  #entry(): HistoryEntry {
+    return { doc: this.snapshot(), selectedId: this.selectedId };
   }
 
   #syncHistory(): void {
@@ -94,7 +104,7 @@ class Editor {
   change(mutate: (doc: MemeDoc) => void, key?: string): void {
     if (!this.doc) return;
     if (this.#gestureBefore) this.#gestureChanged = true;
-    else this.#history.checkpoint(this.snapshot(), key);
+    else this.#history.checkpoint(this.#entry(), key);
     mutate(this.doc);
     this.dirty = true;
     this.#syncHistory();
@@ -103,7 +113,7 @@ class Editor {
   /** Group every change until endGesture() into a single undo step (drags, resizes). */
   beginGesture(): void {
     if (!this.doc) return;
-    this.#gestureBefore = this.snapshot();
+    this.#gestureBefore = this.#entry();
     this.#gestureChanged = false;
   }
 
@@ -115,19 +125,19 @@ class Editor {
 
   undo(): void {
     if (!this.doc) return;
-    const previous = this.#history.undo(this.snapshot());
+    const previous = this.#history.undo(this.#entry());
     if (previous) this.#restore(previous);
   }
 
   redo(): void {
     if (!this.doc) return;
-    const next = this.#history.redo(this.snapshot());
+    const next = this.#history.redo(this.#entry());
     if (next) this.#restore(next);
   }
 
-  #restore(doc: MemeDoc): void {
-    this.doc = doc;
-    if (!doc.layers.some((layer) => layer.id === this.selectedId)) this.selectedId = null;
+  #restore(entry: HistoryEntry): void {
+    this.doc = entry.doc;
+    this.selectedId = entry.selectedId && entry.doc.layers.some((layer) => layer.id === entry.selectedId) ? entry.selectedId : null;
     this.dirty = true;
     this.#syncHistory();
   }
@@ -313,7 +323,31 @@ class Editor {
   updateLayer<T extends Layer>(id: string, patch: Partial<T>, key?: string): void {
     this.change((doc) => {
       const layer = doc.layers.find((item) => item.id === id);
-      if (layer) Object.assign(layer, patch);
+      if (!layer) return;
+      const affectsTextHeight =
+        !this.#gestureBefore &&
+        layer.type === 'text' &&
+        ('text' in patch || 'fontSize' in patch || 'width' in patch || 'lineHeight' in patch || 'font' in patch || 'uppercase' in patch) &&
+        !('y' in patch);
+      const beforeH = affectsTextHeight && layer.type === 'text' ? measureLayer(layer).height : 0;
+      const beforeTop = layer.y - beforeH / 2;
+      const beforeBottom = layer.y + beforeH / 2;
+      Object.assign(layer, patch);
+      if (affectsTextHeight && layer.type === 'text') {
+        const afterH = measureLayer(layer).height;
+        if (afterH > beforeH) {
+          const { height: totalH } = docSize(doc);
+          const afterTop = layer.y - afterH / 2;
+          const afterBottom = layer.y + afterH / 2;
+          if (beforeTop >= -2 && afterTop < 0) {
+            const targetTop = Math.max(8, beforeTop);
+            layer.y = Math.round((targetTop + afterH / 2) * 10) / 10;
+          } else if (beforeBottom <= totalH + 2 && afterBottom > totalH) {
+            const targetBottom = Math.min(totalH - 8, beforeBottom);
+            layer.y = Math.round((targetBottom - afterH / 2) * 10) / 10;
+          }
+        }
+      }
     }, key ?? `layer:${id}:${Object.keys(patch).join(',')}`);
   }
 

@@ -5,6 +5,7 @@
     value,
     min,
     max,
+    sliderMax,
     step = 1,
     slider = false,
     suffix,
@@ -15,6 +16,7 @@
     value: number;
     min?: number;
     max?: number;
+    sliderMax?: number;
     step?: number;
     slider?: boolean;
     suffix?: string;
@@ -38,9 +40,9 @@
         class="min-w-0 flex-1"
         aria-label={label}
         {min}
-        {max}
+        max={sliderMax ?? max}
         {step}
-        {value}
+        value={Math.min(sliderMax ?? max ?? Infinity, value)}
         oninput={(event) => commit(event.currentTarget.value)}
       />
     {/if}

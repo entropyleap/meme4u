@@ -12,6 +12,7 @@
   import { hasFiles, imageFileFrom } from './lib/io/import';
   import { isEditableTarget, shortcutFor } from './lib/shortcuts';
   import { watchSystemTheme } from './lib/theme.svelte';
+  import { notify } from './lib/toast.svelte';
 
   let exportOpen = $state(false);
   let dragDepth = $state(0);
@@ -78,6 +79,7 @@
     dragDepth = 0;
     const file = imageFileFrom(event.dataTransfer);
     if (file) void openOrAdd(file);
+    else if ((event.dataTransfer?.files.length ?? 0) > 0) notify('error.unsupported', undefined, 'error');
   }
 
   function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -96,21 +98,21 @@
   onbeforeunload={onBeforeUnload}
 />
 
-<div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)]">
+<div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-x-hidden">
   <TopBar onexport={() => (exportOpen = true)} />
   {#if editor.doc}
     <main
-      class="grid min-h-0 grid-rows-[minmax(22rem,1fr)_auto] overflow-y-auto lg:grid-cols-[15rem_minmax(0,1fr)_18.5rem] lg:grid-rows-1 lg:overflow-hidden"
+      class="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[minmax(20rem,1fr)_auto] overflow-y-auto lg:grid-cols-[15rem_minmax(0,1fr)_18.5rem] lg:grid-rows-1 lg:overflow-hidden"
     >
       <aside
-        class="order-2 border-t border-separator bg-panel lg:order-none lg:overflow-y-auto lg:border-t-0 lg:border-e"
+        class="order-2 min-w-0 border-t border-separator bg-panel lg:order-none lg:overflow-y-auto lg:border-t-0 lg:border-e"
         aria-label={t('add.heading')}
       >
         <AddPanel />
       </aside>
       <Workspace {dragging} />
       <aside
-        class="order-3 flex flex-col border-t border-separator bg-panel lg:overflow-y-auto lg:border-t-0 lg:border-s"
+        class="order-3 flex min-w-0 flex-col border-t border-separator bg-panel lg:overflow-y-auto lg:border-t-0 lg:border-s"
         aria-label={t('inspector.canvas')}
       >
         <Inspector />
@@ -118,7 +120,7 @@
       </aside>
     </main>
   {:else}
-    <main class="min-h-0 overflow-y-auto">
+    <main class="min-h-0 min-w-0 overflow-y-auto">
       <EmptyState {dragging} />
     </main>
   {/if}

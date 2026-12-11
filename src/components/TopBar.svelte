@@ -12,17 +12,17 @@
   }
 </script>
 
-<header class="flex min-h-14 items-center gap-2 border-b border-separator bg-panel px-3 sm:px-4">
-  <a href="./" class="flex items-baseline gap-3 rounded-md no-underline" onclick={(e) => { if (editor.doc) e.preventDefault(); }}>
-    <span class="font-display text-[1.625rem] leading-none tracking-[0.01em] text-ink">meme4u</span>
+<header class="flex min-h-14 min-w-0 items-center gap-1 border-b border-separator bg-panel px-2 sm:gap-2 sm:px-4">
+  <a href="./" class="flex shrink-0 items-baseline gap-3 rounded-md no-underline" onclick={(e) => { if (editor.doc) e.preventDefault(); }}>
+    <span class="font-display text-[1.35rem] leading-none tracking-[0.01em] text-ink sm:text-[1.625rem]">meme4u</span>
     <span class="hidden text-label text-ink-2 md:inline">{t('brand.tagline')}</span>
   </a>
 
   {#if editor.doc}
-    <div class="ms-2 flex items-center gap-0.5 sm:ms-4">
+    <div class="ms-1 flex items-center gap-0 sm:ms-4 sm:gap-0.5">
       <button
         type="button"
-        class="icon-btn"
+        class="icon-btn max-sm:size-8"
         aria-label={t('action.undo')}
         title="{t('action.undo')} ({modKey}+Z)"
         disabled={!editor.canUndo}
@@ -32,7 +32,7 @@
       </button>
       <button
         type="button"
-        class="icon-btn"
+        class="icon-btn max-sm:size-8"
         aria-label={t('action.redo')}
         title="{t('action.redo')} ({modKey}+Shift+Z)"
         disabled={!editor.canRedo}
@@ -43,19 +43,19 @@
     </div>
   {/if}
 
-  <div class="ms-auto flex items-center gap-1">
+  <div class="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
     {#if editor.doc}
       <button type="button" class="btn btn-ghost hidden sm:inline-flex" onclick={startOver}>
         <FilePlus2 size={16} strokeWidth={2} aria-hidden="true" />
         {t('action.new')}
       </button>
-      <button type="button" class="icon-btn sm:hidden" aria-label={t('action.new')} onclick={startOver}>
+      <button type="button" class="icon-btn max-sm:size-8 sm:hidden" aria-label={t('action.new')} onclick={startOver}>
         <FilePlus2 size={18} strokeWidth={2} aria-hidden="true" />
       </button>
     {/if}
     <button
       type="button"
-      class="icon-btn text-label font-semibold"
+      class="icon-btn max-sm:size-8 text-label font-semibold"
       aria-label={i18n.locale === 'en' ? t('locale.toZh') : t('locale.toEn')}
       title={i18n.locale === 'en' ? t('locale.toZh') : t('locale.toEn')}
       onclick={() => setLocale(i18n.locale === 'en' ? 'zh' : 'en')}
@@ -64,7 +64,7 @@
     </button>
     <button
       type="button"
-      class="icon-btn"
+      class="icon-btn max-sm:size-8"
       aria-label={theme.value === 'dark' ? t('theme.toLight') : t('theme.toDark')}
       title={theme.value === 'dark' ? t('theme.toLight') : t('theme.toDark')}
       onclick={() => setTheme(theme.value === 'dark' ? 'light' : 'dark')}
@@ -76,7 +76,7 @@
       {/if}
     </button>
     {#if editor.doc}
-      <button type="button" class="btn btn-primary ms-1" onclick={onexport}>
+      <button type="button" class="btn btn-primary ms-0.5 max-sm:px-2.5 sm:ms-1" onclick={onexport}>
         <Download size={16} strokeWidth={2.25} aria-hidden="true" />
         {t('action.export')}
       </button>

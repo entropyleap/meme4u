@@ -24,6 +24,8 @@ export function displayText(layer: Pick<TextLayer, 'text' | 'uppercase'>): strin
   return layer.uppercase ? layer.text.toLocaleUpperCase() : layer.text;
 }
 
+const NON_ASCII = /[^\x00-\x7f]/;
+
 /**
  * Load the font slices needed for the given text. Passing the text matters: unicode-range
  * slices for Chinese only download when the browser knows which characters are needed.
@@ -34,6 +36,10 @@ export async function ensureFonts(items: Iterable<Pick<TextLayer, 'font' | 'text
   for (const item of items) {
     const text = displayText(item) || ' ';
     loads.push(document.fonts.load(fontString(item.font, 32), text).catch(() => []));
+    // Anton only covers Latin at weight 400; explicitly pull Noto Sans SC 900 slices for CJK glyphs.
+    if (item.font !== 'noto-black' && NON_ASCII.test(text)) {
+      loads.push(document.fonts.load(fontString('noto-black', 32), text).catch(() => []));
+    }
   }
   await Promise.all(loads);
 }
