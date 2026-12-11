@@ -3,6 +3,8 @@
   import AddPanel from './components/AddPanel.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
+  import GifBudgetDialog from './components/GifBudgetDialog.svelte';
+  import GifTimeline from './components/GifTimeline.svelte';
   import Inspector from './components/Inspector.svelte';
   import LayerList from './components/LayerList.svelte';
   import Toasts from './components/Toasts.svelte';
@@ -33,7 +35,12 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (exportOpen || aboutOpen || isEditableTarget(event.target)) return;
+    if (exportOpen || aboutOpen || editor.pendingGifBudget || isEditableTarget(event.target)) return;
+    if (event.key === ' ' && editor.isAnimated && !(event.target instanceof HTMLButtonElement)) {
+      editor.togglePlay();
+      event.preventDefault();
+      return;
+    }
     const action = shortcutFor(event);
     if (!action || !editor.doc) return;
     if (action.type === 'undo') editor.undo();
@@ -112,7 +119,12 @@
       >
         <AddPanel />
       </aside>
-      <Workspace {dragging} />
+      <div class="flex min-h-0 min-w-0 flex-col">
+        <div class="relative min-h-[20rem] flex-1 lg:min-h-0">
+          <Workspace {dragging} />
+        </div>
+        <GifTimeline paused={exportOpen || aboutOpen} />
+      </div>
       <aside
         class="order-3 flex min-w-0 flex-col border-t border-separator bg-panel lg:overflow-y-auto lg:border-t-0 lg:border-s"
         aria-label={t('inspector.canvas')}
@@ -130,4 +142,5 @@
 
 <ExportDialog bind:open={exportOpen} />
 <AboutDialog bind:open={aboutOpen} />
+<GifBudgetDialog />
 <Toasts />

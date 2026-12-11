@@ -1,12 +1,21 @@
 import { ensureFonts } from './fonts';
+import { decodeGif, inspectGif, type DecodedGifFrame } from './gif/pipeline';
+import { planGifBudget, type GifBudgetPlan, type GifHeaderInfo } from './gif/types';
 import { i18n, t, type MessageKey } from './i18n.svelte';
-import { decodeImage, ImportError } from './io/import';
+import { decodeImage, ImportError, MAX_FILE_BYTES } from './io/import';
 import { History } from './model/history';
 import type { FontId, ImageLayer, Layer, MemeDoc, Padding, TextLayer } from './model/types';
-import { measureLayer, measureTextUnit } from './render/render';
 import { docSize } from './render/geometry';
+import { measureLayer, measureTextUnit } from './render/render';
 import { emojiLabel, loadEmojiBitmap } from './stickers/emoji';
 import { notify } from './toast.svelte';
+
+export interface PendingGifBudget {
+  file: Blob;
+  info: GifHeaderInfo;
+  plan: GifBudgetPlan;
+  mode: 'open' | 'replace';
+}
 
 interface Asset {
   bitmap: ImageBitmap;
@@ -79,14 +88,29 @@ class Editor {
   readonly flashes = new Map<string, number>();
   flashVersion = $state(0);
 
+  /** Animated GIF playback state (empty when editing a static image). */
+  gifFrames = $state.raw<DecodedGifFrame[]>([]);
+  gifHasTransparency = $state(false);
+  frameIndex = $state(0);
+  playing = $state(false);
+  pendingGifBudget = $state<PendingGifBudget | null>(null);
+
+  isAnimated = $derived(this.gifFrames.length > 1);
+  gifTotalMs = $derived(this.gifFrames.reduce((sum, f) => sum + f.delay, 0));
   selected: Layer | null = $derived(this.doc?.layers.find((layer) => layer.id === this.selectedId) ?? null);
 
   #assets = new Map<string, Asset>();
+  #gifAssetId: string | null = null;
   #history = new History<HistoryEntry>();
   #gestureBefore: HistoryEntry | null = null;
   #gestureChanged = false;
 
-  image = (assetId: string): ImageBitmap | undefined => this.#assets.get(assetId)?.bitmap;
+  image = (assetId: string, frame = this.frameIndex): ImageBitmap | undefined => {
+    if (this.#gifAssetId && assetId === this.#gifAssetId && this.gifFrames.length > 0) {
+      return this.gifFrames[Math.min(Math.max(0, frame), this.gifFrames.length - 1)]?.bitmap;
+    }
+    return this.#assets.get(assetId)?.bitmap;
+  };
 
   snapshot(): MemeDoc {
     return $state.snapshot(this.doc) as MemeDoc;
@@ -150,7 +174,16 @@ class Editor {
     return id;
   }
 
-  #start(doc: MemeDoc): void {
+  #clearGif(): void {
+    for (const frame of this.gifFrames) frame.bitmap.close();
+    this.gifFrames = [];
+    this.gifHasTransparency = false;
+    this.frameIndex = 0;
+    this.playing = false;
+    this.#gifAssetId = null;
+  }
+
+  #start(doc: MemeDoc, keepGif = false): void {
     const keep = new Set(doc.background.kind === 'image' ? [doc.background.assetId] : []);
     for (const [id, asset] of this.#assets) {
       if (!keep.has(id)) {
@@ -158,6 +191,7 @@ class Editor {
         this.#assets.delete(id);
       }
     }
+    if (!keepGif) this.#clearGif();
     this.doc = doc;
     this.selectedId = null;
     this.dirty = false;
@@ -169,7 +203,6 @@ class Editor {
     this.busy = true;
     try {
       const decoded = await decodeImage(file, maxSide);
-      if (decoded.animated) notify('notice.gifStatic');
       if (decoded.downscaled && maxSide === undefined) {
         notify('notice.downscaled', { width: decoded.width, height: decoded.height });
       }
@@ -182,7 +215,94 @@ class Editor {
     }
   }
 
+  async #openGif(
+    file: Blob,
+    mode: 'open' | 'replace',
+    override?: { targetWidth: number; targetHeight: number; stride: number },
+  ): Promise<boolean> {
+    if (file.size > MAX_FILE_BYTES) {
+      notify('error.tooLarge', undefined, 'error');
+      return true;
+    }
+    this.busy = true;
+    try {
+      let opts = override;
+      if (!opts) {
+        const info = await inspectGif(file);
+        if (info.frameCount <= 1) return false;
+        const plan = planGifBudget(info.width, info.height, info.frameCount);
+        if (plan.exceeds) {
+          this.pendingGifBudget = { file, info, plan, mode };
+          return true;
+        }
+        opts = { targetWidth: plan.targetWidth, targetHeight: plan.targetHeight, stride: plan.frameStride };
+      }
+      const decoded = await decodeGif(file, opts);
+      if (decoded.frames.length <= 1) {
+        for (const f of decoded.frames) f.bitmap.close();
+        return false;
+      }
+      this.#clearGif();
+      const assetId = uid();
+      this.#gifAssetId = assetId;
+      this.gifFrames = decoded.frames;
+      this.gifHasTransparency = decoded.hasTransparency;
+      this.frameIndex = 0;
+      this.playing = true;
+      this.assetsVersion++;
+      if (mode === 'replace' && this.doc) {
+        this.change((doc) => {
+          doc.background = { kind: 'image', assetId, width: decoded.width, height: decoded.height };
+        });
+      } else {
+        this.#start(
+          {
+            background: { kind: 'image', assetId, width: decoded.width, height: decoded.height },
+            padding: { top: 0, bottom: 0, color: '#ffffff' },
+            layers: [],
+          },
+          true,
+        );
+      }
+      return true;
+    } catch {
+      notify('gif.decodeFailed', undefined, 'error');
+      return true;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async confirmPendingGif(): Promise<void> {
+    const pending = this.pendingGifBudget;
+    this.pendingGifBudget = null;
+    if (!pending) return;
+    await this.#openGif(pending.file, pending.mode, {
+      targetWidth: pending.plan.targetWidth,
+      targetHeight: pending.plan.targetHeight,
+      stride: pending.plan.frameStride,
+    });
+  }
+
+  cancelPendingGif(): void {
+    this.pendingGifBudget = null;
+  }
+
+  setFrame(index: number): void {
+    if (this.gifFrames.length === 0) return;
+    this.frameIndex = ((Math.round(index) % this.gifFrames.length) + this.gifFrames.length) % this.gifFrames.length;
+  }
+
+  togglePlay(): void {
+    if (!this.isAnimated) return;
+    this.playing = !this.playing;
+  }
+
   async open(file: Blob): Promise<void> {
+    if (file.type === 'image/gif') {
+      const handled = await this.#openGif(file, 'open');
+      if (handled) return;
+    }
     const decoded = await this.#decode(file);
     if (!decoded) return;
     const assetId = this.#addAsset(decoded.bitmap);
@@ -204,6 +324,8 @@ class Editor {
   reset(): void {
     for (const asset of this.#assets.values()) asset.bitmap.close();
     this.#assets.clear();
+    this.#clearGif();
+    this.pendingGifBudget = null;
     this.doc = null;
     this.selectedId = null;
     this.dirty = false;
@@ -212,8 +334,13 @@ class Editor {
   }
 
   async replaceBackground(file: Blob): Promise<void> {
+    if (file.type === 'image/gif') {
+      const handled = await this.#openGif(file, 'replace');
+      if (handled) return;
+    }
     const decoded = await this.#decode(file);
     if (!decoded || !this.doc) return;
+    this.#clearGif();
     const assetId = this.#addAsset(decoded.bitmap);
     this.change((doc) => {
       doc.background = { kind: 'image', assetId, width: decoded.width, height: decoded.height };

@@ -2,13 +2,14 @@ import type { MemeDoc } from '../model/types';
 import { docSize } from '../render/geometry';
 import { drawScene } from '../render/render';
 
-export type ExportFormat = 'png' | 'jpeg';
+export type ExportFormat = 'png' | 'jpeg' | 'gif';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function exportFileName(format: ExportFormat, date = new Date()): string {
   const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
-  return `meme4u-${stamp}.${format === 'png' ? 'png' : 'jpg'}`;
+  const ext = format === 'png' ? 'png' : format === 'gif' ? 'gif' : 'jpg';
+  return `meme4u-${stamp}.${ext}`;
 }
 
 export async function renderToBlob(

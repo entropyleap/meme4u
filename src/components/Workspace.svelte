@@ -76,7 +76,8 @@
       const e = easeOut(p);
       effects.set(id, reduceMotion ? { scale: 1, opacity: e, shadow: 0 } : { scale: 1 + 0.06 * (1 - e), opacity: 1, shadow: 1 - e });
     }
-    drawScene(ctx, $state.snapshot(doc) as typeof doc, { image: editor.image, scale, effects });
+    const frameIndex = editor.frameIndex;
+    drawScene(ctx, $state.snapshot(doc) as typeof doc, { image: (id) => editor.image(id, frameIndex), scale, effects });
     if (effects.size) schedule();
   }
 
@@ -84,6 +85,7 @@
     void $state.snapshot(editor.doc);
     void view;
     void editor.assetsVersion;
+    void editor.frameIndex;
     void editor.flashVersion;
     void fontsVersion;
     schedule();
@@ -199,7 +201,7 @@
 
 <section
   bind:this={container}
-  class="desk relative min-h-0 overflow-hidden"
+  class="desk relative size-full min-h-0 overflow-hidden"
   aria-label={t('canvas.label')}
   onpointerdown={(event) => {
     if (event.target === container) editor.select(null);
