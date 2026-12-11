@@ -1,5 +1,5 @@
 import { ensureFonts } from './fonts';
-import { decodeGif, inspectGif, type DecodedGifFrame } from './gif/pipeline';
+import type { DecodedGifFrame } from './gif/pipeline';
 import { planGifBudget, type GifBudgetPlan, type GifHeaderInfo } from './gif/types';
 import { i18n, t, type MessageKey } from './i18n.svelte';
 import { decodeImage, ImportError, MAX_FILE_BYTES } from './io/import';
@@ -7,7 +7,6 @@ import { History } from './model/history';
 import type { FontId, ImageLayer, Layer, MemeDoc, Padding, TextLayer } from './model/types';
 import { docSize } from './render/geometry';
 import { measureLayer, measureTextUnit } from './render/render';
-import { emojiLabel, loadEmojiBitmap } from './stickers/emoji';
 import { notify } from './toast.svelte';
 
 export interface PendingGifBudget {
@@ -229,6 +228,7 @@ class Editor {
     }
     this.busy = true;
     try {
+      const { decodeGif, inspectGif } = await import('./gif/pipeline');
       let opts = override;
       if (!opts) {
         const info = await inspectGif(file);
@@ -384,6 +384,7 @@ class Editor {
   async addEmoji(id: string): Promise<void> {
     if (!this.doc) return;
     try {
+      const { emojiLabel, loadEmojiBitmap } = await import('./stickers/emoji');
       const bitmap = await loadEmojiBitmap(id, 512);
       if (!this.doc) {
         bitmap.close();

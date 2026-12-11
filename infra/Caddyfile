@@ -25,7 +25,8 @@
 	header @emoji_index Cache-Control "public, max-age=3600"
 
 	@html path / /index.html
-	header @html Cache-Control "no-cache"
+	header @html Cache-Control "public, max-age=60, stale-while-revalidate=300"
+	header @html CDN-Cache-Control "public, max-age=60, stale-while-revalidate=300"
 
 	file_server
 }

@@ -1,28 +1,55 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import AboutDialog from './components/AboutDialog.svelte';
-  import AddPanel from './components/AddPanel.svelte';
+  import { onMount, type Component } from 'svelte';
   import EmptyState from './components/EmptyState.svelte';
-  import ExportDialog from './components/ExportDialog.svelte';
-  import GifBudgetDialog from './components/GifBudgetDialog.svelte';
-  import GifTimeline from './components/GifTimeline.svelte';
-  import Inspector from './components/Inspector.svelte';
-  import LayerList from './components/LayerList.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
-  import Workspace from './components/Workspace.svelte';
   import { editor } from './lib/editor.svelte';
-  import { applyLocaleDocument, i18n, t } from './lib/i18n.svelte';
+  import { applyLocaleDocument, i18n } from './lib/i18n.svelte';
   import { consumeHandoffMedia } from './lib/io/handoff';
   import { hasFiles, imageFileFrom } from './lib/io/import';
   import { isEditableTarget, shortcutFor } from './lib/shortcuts';
   import { watchSystemTheme } from './lib/theme.svelte';
   import { notify } from './lib/toast.svelte';
 
+  type EditorWorkspaceComponent = Component<{ dragging: boolean; exportOpen?: boolean; aboutOpen: boolean }, Record<string, never>, 'exportOpen'>;
+  type AboutDialogComponent = Component<{ open: boolean }, Record<string, never>, 'open'>;
+
   let exportOpen = $state(false);
   let aboutOpen = $state(false);
   let dragDepth = $state(0);
+  let EditorWorkspace = $state<EditorWorkspaceComponent | null>(null);
+  let AboutDialog = $state<AboutDialogComponent | null>(null);
   const dragging = $derived(dragDepth > 0);
+
+  let editorLoadPromise: Promise<void> | null = null;
+  function loadEditorWorkspace() {
+    if (EditorWorkspace) return Promise.resolve();
+    if (!editorLoadPromise) {
+      editorLoadPromise = import('./components/EditorWorkspace.svelte')
+        .then((mod) => {
+          EditorWorkspace = mod.default;
+        })
+        .catch(() => {
+          editorLoadPromise = null;
+        });
+    }
+    return editorLoadPromise;
+  }
+
+  let aboutLoadPromise: Promise<void> | null = null;
+  function loadAboutDialog() {
+    if (AboutDialog) return Promise.resolve();
+    if (!aboutLoadPromise) {
+      aboutLoadPromise = import('./components/AboutDialog.svelte')
+        .then((mod) => {
+          AboutDialog = mod.default;
+        })
+        .catch(() => {
+          aboutLoadPromise = null;
+        });
+    }
+    return aboutLoadPromise;
+  }
 
   $effect(() => {
     void i18n.locale;
@@ -31,9 +58,39 @@
 
   $effect(() => watchSystemTheme());
 
+  $effect(() => {
+    if (editor.doc || editor.pendingGifBudget) {
+      void loadEditorWorkspace();
+    }
+  });
+
+  $effect(() => {
+    if (aboutOpen) {
+      void loadAboutDialog();
+    }
+  });
+
   onMount(() => {
     void consumeHandoffMedia().then((file) => {
-      if (file) void editor.open(file);
+      if (file) {
+        void loadEditorWorkspace();
+        void editor.open(file);
+      }
+    });
+
+    // Silently warm the editor chunk after first paint so opening an image feels instant.
+    const schedule =
+      typeof requestIdleCallback === 'function'
+        ? (cb: () => void) => {
+            const id = requestIdleCallback(cb, { timeout: 2500 });
+            return () => cancelIdleCallback(id);
+          }
+        : (cb: () => void) => {
+            const id = setTimeout(cb, 1500);
+            return () => clearTimeout(id);
+          };
+    return schedule(() => {
+      void loadEditorWorkspace();
     });
   });
 
@@ -118,37 +175,24 @@
 <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-x-hidden">
   <TopBar onexport={() => (exportOpen = true)} onabout={() => (aboutOpen = true)} />
   {#if editor.doc}
-    <main
-      class="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[minmax(20rem,1fr)_auto] overflow-y-auto lg:grid-cols-[16.5rem_minmax(0,1fr)_18.5rem] lg:grid-rows-1 lg:overflow-hidden"
-    >
-      <aside
-        class="order-2 min-w-0 border-t border-separator bg-panel lg:order-none lg:min-h-0 lg:overflow-hidden lg:border-t-0 lg:border-e"
-        aria-label={t('add.heading')}
-      >
-        <AddPanel />
-      </aside>
-      <div class="flex min-h-0 min-w-0 flex-col">
-        <div class="relative min-h-[20rem] flex-1 lg:min-h-0">
-          <Workspace {dragging} />
-        </div>
-        <GifTimeline paused={exportOpen || aboutOpen} />
-      </div>
-      <aside
-        class="order-3 flex min-w-0 flex-col border-t border-separator bg-panel lg:overflow-y-auto lg:overscroll-contain lg:border-t-0 lg:border-s"
-        aria-label={t('inspector.canvas')}
-      >
-        <Inspector />
-        <LayerList />
-      </aside>
-    </main>
+    {#if EditorWorkspace}
+      <EditorWorkspace {dragging} bind:exportOpen {aboutOpen} />
+    {:else}
+      <main class="grid min-h-0 min-w-0 place-items-center">
+        <span class="size-7 animate-spin rounded-full border-2 border-separator border-t-ink" aria-hidden="true"></span>
+      </main>
+    {/if}
   {:else}
     <main class="min-h-0 min-w-0 overflow-y-auto">
       <EmptyState {dragging} />
     </main>
+    {#if EditorWorkspace && editor.pendingGifBudget}
+      <EditorWorkspace {dragging} bind:exportOpen {aboutOpen} />
+    {/if}
   {/if}
 </div>
 
-<ExportDialog bind:open={exportOpen} />
-<AboutDialog bind:open={aboutOpen} />
-<GifBudgetDialog />
+{#if AboutDialog}
+  <AboutDialog bind:open={aboutOpen} />
+{/if}
 <Toasts />

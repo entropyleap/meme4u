@@ -93,6 +93,7 @@
   .meme-line {
     margin: 0;
     font-family: var(--font-display);
+    font-weight: 900;
     font-size: clamp(2rem, 7vw, 3.25rem);
     line-height: 1.1;
     text-align: center;
@@ -103,6 +104,7 @@
     letter-spacing: 0.01em;
   }
   .meme-line.upper {
+    font-weight: 400;
     text-transform: uppercase;
   }
   .meme-line.drop {
