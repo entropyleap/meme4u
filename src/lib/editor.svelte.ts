@@ -5,6 +5,7 @@ import { History } from './model/history';
 import type { FontId, ImageLayer, Layer, MemeDoc, Padding, TextLayer } from './model/types';
 import { measureLayer, measureTextUnit } from './render/render';
 import { docSize } from './render/geometry';
+import { emojiLabel, loadEmojiBitmap } from './stickers/emoji';
 import { notify } from './toast.svelte';
 
 interface Asset {
@@ -219,25 +220,49 @@ class Editor {
     });
   }
 
-  async addImageFile(file: Blob): Promise<void> {
-    const decoded = await this.#decode(file, STICKER_MAX_SIDE);
-    if (!decoded || !this.doc) return;
-    const assetId = this.#addAsset(decoded.bitmap);
+  #insertImageBitmap(bitmap: ImageBitmap, width: number, height: number, scaleFactor = 0.5, label?: string): void {
+    if (!this.doc) {
+      bitmap.close();
+      return;
+    }
+    const assetId = this.#addAsset(bitmap);
     const { width: w, height: h } = this.doc.background;
-    const fit = Math.min(1, (Math.min(w, h) * 0.5) / Math.max(decoded.width, decoded.height));
+    const fit = Math.min(1, (Math.min(w, h) * scaleFactor) / Math.max(width, height));
     const layer: ImageLayer = {
       id: uid(),
       type: 'image',
       assetId,
       x: w / 2,
       y: this.doc.padding.top + h / 2,
-      width: Math.max(8, Math.round(decoded.width * fit)),
-      height: Math.max(8, Math.round(decoded.height * fit)),
+      width: Math.max(8, Math.round(width * fit)),
+      height: Math.max(8, Math.round(height * fit)),
       rotation: 0,
       hidden: false,
       locked: false,
+      ...(label ? { label } : {}),
     };
     this.#insert([layer]);
+  }
+
+  async addImageFile(file: Blob, label?: string): Promise<void> {
+    const decoded = await this.#decode(file, STICKER_MAX_SIDE);
+    if (!decoded || !this.doc) return;
+    const name = label ?? (file instanceof File ? file.name.replace(/\.[^.]+$/, '') : undefined);
+    this.#insertImageBitmap(decoded.bitmap, decoded.width, decoded.height, 0.5, name);
+  }
+
+  async addEmoji(id: string): Promise<void> {
+    if (!this.doc) return;
+    try {
+      const bitmap = await loadEmojiBitmap(id, 512);
+      if (!this.doc) {
+        bitmap.close();
+        return;
+      }
+      this.#insertImageBitmap(bitmap, bitmap.width, bitmap.height, 0.28, emojiLabel(id));
+    } catch {
+      notify('emoji.failed', undefined, 'error');
+    }
   }
 
   #insert(layers: Layer[], select = layers[0]): void {

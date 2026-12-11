@@ -7,7 +7,7 @@
   const layers = $derived([...(editor.doc?.layers ?? [])].reverse());
 
   function nameOf(layer: Layer): string {
-    if (layer.type === 'image') return t('layer.image');
+    if (layer.type === 'image') return layer.label || t('layer.image');
     const text = layer.text.replace(/\s+/g, ' ').trim();
     return text || t('layer.untitled');
   }

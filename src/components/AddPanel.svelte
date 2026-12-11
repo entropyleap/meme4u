@@ -3,6 +3,7 @@
   import { editor } from '../lib/editor.svelte';
   import { modKey, t, type MessageKey } from '../lib/i18n.svelte';
   import { pickImageFile } from '../lib/io/pick';
+  import StickerTray from './StickerTray.svelte';
 
   async function addImage() {
     const file = await pickImageFile();
@@ -19,53 +20,56 @@
   ];
 </script>
 
-<div class="flex flex-col gap-6 p-4">
-  <section aria-labelledby="add-heading">
-    <h2 id="add-heading" class="panel-heading mb-3">{t('add.heading')}</h2>
-    <div class="grid grid-cols-2 gap-2 lg:grid-cols-1">
+<div class="flex h-full min-h-0 flex-col gap-4 p-3.5">
+  <section aria-labelledby="add-heading" class="shrink-0">
+    <h2 id="add-heading" class="panel-heading mb-2.5">{t('add.heading')}</h2>
+    <div class="grid grid-cols-2 gap-1.5">
       <button type="button" class="tile" onclick={() => editor.addMemeCaptions()}>
-        <Rows2 size={18} strokeWidth={2} aria-hidden="true" />
-        {t('add.memeCaptions')}
+        <Rows2 size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
+        <span class="truncate">{t('add.memeCaptions')}</span>
       </button>
       <button type="button" class="tile" onclick={() => editor.addTopCaption()}>
-        <PanelTop size={18} strokeWidth={2} aria-hidden="true" />
-        {t('add.topCaption')}
+        <PanelTop size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
+        <span class="truncate">{t('add.topCaption')}</span>
       </button>
       <button type="button" class="tile" onclick={() => editor.addText()}>
-        <Type size={18} strokeWidth={2} aria-hidden="true" />
-        {t('add.text')}
+        <Type size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
+        <span class="truncate">{t('add.text')}</span>
       </button>
       <button type="button" class="tile" disabled={editor.busy} onclick={addImage}>
-        <ImagePlus size={18} strokeWidth={2} aria-hidden="true" />
-        {t('add.image')}
+        <ImagePlus size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
+        <span class="truncate">{t('add.image')}</span>
       </button>
     </div>
   </section>
 
-  <section aria-labelledby="shortcut-heading" class="hidden lg:block">
-    <h2 id="shortcut-heading" class="panel-heading mb-2">{t('add.shortcuts')}</h2>
-    <dl class="m-0 grid gap-1.5 text-caption">
+  <StickerTray />
+
+  <details class="hidden shrink-0 border-t border-separator pt-3 lg:block">
+    <summary class="panel-heading cursor-pointer select-none">{t('add.shortcuts')}</summary>
+    <dl class="mt-2 mb-0 grid gap-1.5 text-caption">
       {#each shortcuts as shortcut (shortcut.label)}
-        <div class="flex items-baseline justify-between gap-3">
+        <div class="flex items-baseline justify-between gap-2">
           <dt class="text-ink-2">{t(shortcut.label)}</dt>
           <dd class="m-0 shrink-0"><kbd class="kbd">{shortcut.keys}</kbd></dd>
         </div>
       {/each}
     </dl>
-  </section>
+  </details>
 </div>
 
 <style>
   .tile {
     display: flex;
     align-items: center;
-    gap: 0.625rem;
-    min-block-size: 2.75rem;
-    padding-inline: 0.75rem;
-    border-radius: 0.625rem;
+    gap: 0.375rem;
+    min-block-size: 2.375rem;
+    padding-inline: 0.5rem;
+    border-radius: 0.5rem;
     border: 1px solid var(--color-border-separator);
     background: var(--color-bg-panel);
     color: var(--color-text);
+    font-size: var(--text-label);
     font-weight: 600;
     text-align: start;
     transition-property: background-color, border-color, scale;

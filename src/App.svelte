@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AboutDialog from './components/AboutDialog.svelte';
   import AddPanel from './components/AddPanel.svelte';
   import EmptyState from './components/EmptyState.svelte';
   import ExportDialog from './components/ExportDialog.svelte';
@@ -15,6 +16,7 @@
   import { notify } from './lib/toast.svelte';
 
   let exportOpen = $state(false);
+  let aboutOpen = $state(false);
   let dragDepth = $state(0);
   const dragging = $derived(dragDepth > 0);
 
@@ -31,7 +33,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (exportOpen || isEditableTarget(event.target)) return;
+    if (exportOpen || aboutOpen || isEditableTarget(event.target)) return;
     const action = shortcutFor(event);
     if (!action || !editor.doc) return;
     if (action.type === 'undo') editor.undo();
@@ -49,7 +51,7 @@
   }
 
   function onPaste(event: ClipboardEvent) {
-    if (exportOpen || isEditableTarget(event.target)) return;
+    if (exportOpen || aboutOpen || isEditableTarget(event.target)) return;
     const file = imageFileFrom(event.clipboardData);
     if (!file) return;
     event.preventDefault();
@@ -99,13 +101,13 @@
 />
 
 <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-x-hidden">
-  <TopBar onexport={() => (exportOpen = true)} />
+  <TopBar onexport={() => (exportOpen = true)} onabout={() => (aboutOpen = true)} />
   {#if editor.doc}
     <main
-      class="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[minmax(20rem,1fr)_auto] overflow-y-auto lg:grid-cols-[15rem_minmax(0,1fr)_18.5rem] lg:grid-rows-1 lg:overflow-hidden"
+      class="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[minmax(20rem,1fr)_auto] overflow-y-auto lg:grid-cols-[16.5rem_minmax(0,1fr)_18.5rem] lg:grid-rows-1 lg:overflow-hidden"
     >
       <aside
-        class="order-2 min-w-0 border-t border-separator bg-panel lg:order-none lg:overflow-y-auto lg:border-t-0 lg:border-e"
+        class="order-2 min-w-0 border-t border-separator bg-panel lg:order-none lg:min-h-0 lg:overflow-hidden lg:border-t-0 lg:border-e"
         aria-label={t('add.heading')}
       >
         <AddPanel />
@@ -127,4 +129,5 @@
 </div>
 
 <ExportDialog bind:open={exportOpen} />
+<AboutDialog bind:open={aboutOpen} />
 <Toasts />

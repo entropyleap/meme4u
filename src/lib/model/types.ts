@@ -34,6 +34,7 @@ export interface ImageLayer extends LayerBase {
   assetId: string;
   width: number;
   height: number;
+  label?: string;
 }
 
 export type Layer = TextLayer | ImageLayer;
