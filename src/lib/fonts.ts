@@ -26,20 +26,21 @@ export function displayText(layer: Pick<TextLayer, 'text' | 'uppercase'>): strin
 
 const NON_ASCII = /[^\x00-\x7f]/;
 
-const fontCssLoaders: Record<FontId, () => Promise<unknown>> = {
-  anton: () => import('@fontsource/anton/400.css'),
+const fontCssLoaders: Partial<Record<FontId, () => Promise<unknown>>> = {
   'noto-black': () => import('@fontsource/noto-sans-sc/900.css'),
   zcool: () => import('@fontsource/zcool-kuaile/400.css'),
 };
 
 const loadedFontCss = new Map<FontId, Promise<void>>();
 
-/** Load a single font family's @font-face stylesheet on demand so unused CJK sets never block startup. */
+/** Load a CJK font family's @font-face stylesheet on demand so unused CJK sets never block startup. */
 export function loadFontFaceCss(font: FontId): Promise<void> {
   if (typeof document === 'undefined') return Promise.resolve();
+  const loader = fontCssLoaders[font];
+  if (!loader) return Promise.resolve();
   let pending = loadedFontCss.get(font);
   if (!pending) {
-    pending = fontCssLoaders[font]().then(
+    pending = loader().then(
       () => undefined,
       () => undefined,
     );

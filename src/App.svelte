@@ -78,20 +78,19 @@
       }
     });
 
-    // Silently warm the editor chunk after first paint so opening an image feels instant.
-    const schedule =
-      typeof requestIdleCallback === 'function'
-        ? (cb: () => void) => {
-            const id = requestIdleCallback(cb, { timeout: 2500 });
-            return () => cancelIdleCallback(id);
-          }
-        : (cb: () => void) => {
-            const id = setTimeout(cb, 1500);
-            return () => clearTimeout(id);
-          };
-    return schedule(() => {
-      void loadEditorWorkspace();
-    });
+    // Only warm the editor chunk well AFTER window.load so it never keeps the tab spinner spinning.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const armWarmup = () => {
+      timer = setTimeout(() => {
+        void loadEditorWorkspace();
+      }, 2500);
+    };
+    if (document.readyState === 'complete') armWarmup();
+    else window.addEventListener('load', armWarmup, { once: true });
+    return () => {
+      window.removeEventListener('load', armWarmup);
+      if (timer !== undefined) clearTimeout(timer);
+    };
   });
 
   async function openOrAdd(file: File) {
