@@ -114,6 +114,26 @@
     }
   }
 
+  let emojiTabEl: HTMLButtonElement | undefined = $state();
+  let stickersTabEl: HTMLButtonElement | undefined = $state();
+
+  function onTabKeydown(event: KeyboardEvent) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      event.stopPropagation();
+      const next =
+        event.key === 'Home'
+          ? 'emoji'
+          : event.key === 'End'
+            ? 'stickers'
+            : tab === 'emoji'
+              ? 'stickers'
+              : 'emoji';
+      tab = next;
+      (next === 'emoji' ? emojiTabEl : stickersTabEl)?.focus();
+    }
+  }
+
   function onGridScroll(event: Event) {
     const el = event.currentTarget as HTMLElement;
     if (visibleCount < filtered.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
@@ -123,18 +143,41 @@
 </script>
 
 <section class="flex min-h-0 flex-1 flex-col gap-2.5" aria-label={t('tray.emoji')}>
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" class="tab" aria-selected={tab === 'emoji'} onclick={() => (tab = 'emoji')}>
+  <div class="tabs" role="tablist" aria-label={t('tray.emoji')}>
+    <button
+      bind:this={emojiTabEl}
+      id="tray-tab-emoji"
+      type="button"
+      role="tab"
+      class="tab"
+      aria-selected={tab === 'emoji'}
+      aria-controls="tray-panel-emoji"
+      tabindex={tab === 'emoji' ? 0 : -1}
+      onkeydown={onTabKeydown}
+      onclick={() => (tab = 'emoji')}
+    >
       <Smile size={15} strokeWidth={2} aria-hidden="true" />
       {t('tray.emoji')}
     </button>
-    <button type="button" role="tab" class="tab" aria-selected={tab === 'stickers'} onclick={() => (tab = 'stickers')}>
+    <button
+      bind:this={stickersTabEl}
+      id="tray-tab-stickers"
+      type="button"
+      role="tab"
+      class="tab"
+      aria-selected={tab === 'stickers'}
+      aria-controls="tray-panel-stickers"
+      tabindex={tab === 'stickers' ? 0 : -1}
+      onkeydown={onTabKeydown}
+      onclick={() => (tab = 'stickers')}
+    >
       <Sticker size={15} strokeWidth={2} aria-hidden="true" />
       {t('tray.stickers')}
     </button>
   </div>
 
   {#if tab === 'emoji'}
+    <div id="tray-panel-emoji" role="tabpanel" aria-labelledby="tray-tab-emoji" class="flex min-h-0 flex-1 flex-col gap-2.5">
     <div class="relative">
       <Search size={14} strokeWidth={2} class="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-2" aria-hidden="true" />
       <input
@@ -164,7 +207,7 @@
       </div>
     {/if}
 
-    <div class="tray-scroll min-h-40 flex-1 overflow-y-auto" onscroll={onGridScroll}>
+    <div class="tray-scroll min-h-40 flex-1 overflow-y-auto overscroll-contain" onscroll={onGridScroll}>
       {#if catalogError}
         <p class="m-0 py-6 text-center text-label text-danger">{t('emoji.failed')}</p>
       {:else if !catalog}
@@ -187,7 +230,9 @@
         </div>
       {/if}
     </div>
+    </div>
   {:else}
+    <div id="tray-panel-stickers" role="tabpanel" aria-labelledby="tray-tab-stickers" class="flex min-h-0 flex-1 flex-col gap-2.5">
     <div class="flex items-center justify-between gap-2">
       <button type="button" class="btn btn-secondary min-h-8 flex-1 text-label" disabled={uploading} onclick={uploadSticker}>
         <Upload size={14} strokeWidth={2} aria-hidden="true" />
@@ -198,7 +243,7 @@
       </span>
     </div>
 
-    <div class="tray-scroll min-h-40 flex-1 overflow-y-auto">
+    <div class="tray-scroll min-h-40 flex-1 overflow-y-auto overscroll-contain">
       {#if stickers.length === 0}
         <p class="m-0 py-6 text-center text-label text-ink-2">{t('stickers.empty')}</p>
       {:else}
@@ -230,6 +275,7 @@
         </div>
       {/if}
     </div>
+    </div>
   {/if}
 </section>
 
@@ -249,6 +295,7 @@
     gap: 0.375rem;
     min-block-size: 1.875rem;
     border-radius: 0.375rem;
+    border: 1px solid transparent;
     font-size: var(--text-label);
     font-weight: 600;
     color: var(--color-text-secondary);
@@ -287,11 +334,15 @@
     transition-timing-function: ease-out;
   }
   .emoji-btn:active {
-    scale: 0.92;
+    scale: 0.96;
   }
   @media (hover: hover) {
     .emoji-btn:hover {
       background: var(--color-bg-subtle);
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .emoji-btn:hover {
       scale: 1.08;
     }
   }
@@ -315,7 +366,7 @@
     transition-timing-function: ease-out;
   }
   .sticker-pick:active {
-    scale: 0.94;
+    scale: 0.96;
   }
   .sticker-del {
     position: absolute;
@@ -323,8 +374,8 @@
     inset-inline-end: 0.25rem;
     display: grid;
     place-items: center;
-    inline-size: 1.375rem;
-    block-size: 1.375rem;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
     border-radius: 999px;
     border: 1px solid var(--color-border-control);
     background: var(--color-bg-panel);

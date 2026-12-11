@@ -4,22 +4,19 @@
 
 > Make a meme. Leave no trace.
 
-meme4u is a meme maker that runs entirely in your browser. Drop in an image or GIF, add text, emoji and your own stickers, then export. There is no server-side processing, no upload and no account: your images never leave your device.
-
-> Status: early development. Static image editing is being built; emoji, personal stickers and GIF editing come next.
+meme4u is a meme and GIF maker that runs entirely in your browser. Drop in an image or animated GIF, add text, emoji and your own stickers, then export. There is no server-side processing, no upload and no account: your images never leave your device.
 
 ## Features
 
 - **Classic meme text**: one-click top and bottom captions in white with a black outline, auto-sized to fit
-- **Caption bars**: add a white bar above or below the image for modern caption-style memes
-- **Free layout**: move, scale, rotate and snap text and image layers; undo and redo
+- **Caption bars**: add a white or custom-colored bar above or below the image or GIF
+- **Free layout**: move, scale, rotate and center-snap text, emoji and image layers; undo and redo
+- **Emoji & personal stickers**: full self-hosted Fluent Emoji Flat tray (categories + bilingual search) and local personal stickers saved in IndexedDB
+- **Animated GIF editing**: decode and play GIFs in a Web Worker, overlay text and stickers across every frame, and export with adjustable size, frame rate and color count
 - **Mixed Chinese and English**: line wrapping that handles both, with bundled fonts so exports look the same everywhere
-- **Export**: PNG or JPG at the original resolution, or copy straight to the clipboard
-- **Bilingual interface**: English and Chinese, following your browser language
-- **Light and dark themes**
-- **Private by design**: a static site with no backend; images are processed locally and never uploaded
-
-Planned: an emoji tray (Fluent Emoji Flat), personal stickers saved in your browser, and adding text to animated GIFs.
+- **Export**: PNG or JPG at full resolution, copy PNG straight to the clipboard, or encode a new GIF locally
+- **Bilingual interface & themes**: English and Chinese, light and dark themes following your system preferences
+- **Private by design**: a static site with no backend, zero third-party CDNs, and a strict build-time CSP
 
 ## Tech stack
 
@@ -54,11 +51,31 @@ pnpm test
 pnpm build
 ```
 
-The production build lands in `dist/` as plain static files with relative paths, so it can be served from a domain root or a sub-path.
+The production build lands in `dist/` as plain static files with relative paths, so it can be served from a domain root or a sub-path (such as `/meme4u/`).
 
-## Fonts and licenses
+## Self-hosting headers (example)
+
+`index.html` embeds a build-time Content-Security-Policy meta tag. At your web server / reverse proxy, add edge security headers and split cache lifetimes:
+
+```caddyfile
+header {
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
+@immutable path /assets/* /emoji/svg/*
+header @immutable Cache-Control "public, max-age=31536000, immutable"
+@html path / /index.html
+header @html Cache-Control "no-cache"
+```
+
+## Assets and licenses
 
 - [Anton](https://fonts.google.com/specimen/Anton), [Noto Sans SC](https://fonts.google.com/noto/specimen/Noto+Sans+SC) and [ZCOOL KuaiLe](https://fonts.google.com/specimen/ZCOOL+KuaiLe) are bundled through [Fontsource](https://fontsource.org/) under the SIL Open Font License 1.1.
+- [Microsoft Fluent Emoji (Flat)](https://github.com/microsoft/fluentui-emoji) SVGs are self-hosted under the MIT License (`Copyright (c) Microsoft Corporation`).
+- GIF decoding/encoding uses `gifuct-js` and `gifenc` (MIT); local sticker storage uses `idb-keyval` (Apache-2.0).
 
 ## License
 

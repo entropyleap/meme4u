@@ -6,7 +6,10 @@
 
 <div class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4" role="status" aria-live="polite">
   {#each toasts.items as toast (toast.id)}
-    <div class="toast pointer-events-auto flex max-w-[36rem] items-start gap-2 rounded-xl bg-ink px-3.5 py-2.5 text-panel shadow-[var(--shadow-raised)]">
+    <div
+      class="toast pointer-events-auto flex max-w-[36rem] items-start gap-2 rounded-xl bg-ink px-3.5 py-2.5 text-panel shadow-[var(--shadow-raised)]"
+      role={toast.tone === 'error' ? 'alert' : undefined}
+    >
       {#if toast.tone === 'error'}
         <CircleAlert size={18} strokeWidth={2} class="mt-px shrink-0" aria-hidden="true" />
       {/if}

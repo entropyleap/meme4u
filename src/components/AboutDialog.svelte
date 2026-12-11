@@ -43,7 +43,7 @@ SOFTWARE.`;
     if (event.target === dialog) open = false;
   }}
 >
-  <div class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-5">
+  <div class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto overscroll-contain p-5">
     <div class="flex items-center justify-between gap-2">
       <h2 id="about-title" class="m-0 text-base font-semibold">{t('about.title')}</h2>
       <button type="button" class="icon-btn -me-2" aria-label={t('about.close')} onclick={() => (open = false)}>

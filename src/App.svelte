@@ -35,7 +35,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (exportOpen || aboutOpen || editor.pendingGifBudget || isEditableTarget(event.target)) return;
+    if (event.defaultPrevented || exportOpen || aboutOpen || editor.pendingGifBudget || isEditableTarget(event.target)) return;
     if (event.key === ' ' && editor.isAnimated && !(event.target instanceof HTMLButtonElement)) {
       editor.togglePlay();
       event.preventDefault();
@@ -126,7 +126,7 @@
         <GifTimeline paused={exportOpen || aboutOpen} />
       </div>
       <aside
-        class="order-3 flex min-w-0 flex-col border-t border-separator bg-panel lg:overflow-y-auto lg:border-t-0 lg:border-s"
+        class="order-3 flex min-w-0 flex-col border-t border-separator bg-panel lg:overflow-y-auto lg:overscroll-contain lg:border-t-0 lg:border-s"
         aria-label={t('inspector.canvas')}
       >
         <Inspector />

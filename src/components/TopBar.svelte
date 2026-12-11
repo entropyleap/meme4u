@@ -87,9 +87,9 @@
       {/if}
     </button>
     {#if editor.doc}
-      <button type="button" class="btn btn-primary ms-0.5 max-sm:px-2.5 sm:ms-1" onclick={onexport}>
+      <button type="button" class="btn btn-primary ms-0.5 max-sm:px-2.5 max-[360px]:px-2 sm:ms-1" aria-label={t('action.export')} onclick={onexport}>
         <Download size={16} strokeWidth={2.25} aria-hidden="true" />
-        {t('action.export')}
+        <span class="max-[360px]:sr-only">{t('action.export')}</span>
       </button>
     {/if}
   </div>

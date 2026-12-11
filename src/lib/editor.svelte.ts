@@ -73,6 +73,9 @@ interface HistoryEntry {
   selectedId: string | null;
 }
 
+const prefersReducedMotion = () =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 class Editor {
   doc = $state<MemeDoc | null>(null);
   selectedId = $state<string | null>(null);
@@ -248,7 +251,7 @@ class Editor {
       this.gifFrames = decoded.frames;
       this.gifHasTransparency = decoded.hasTransparency;
       this.frameIndex = 0;
-      this.playing = true;
+      this.playing = !prefersReducedMotion();
       this.assetsVersion++;
       if (mode === 'replace' && this.doc) {
         this.change((doc) => {

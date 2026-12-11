@@ -30,7 +30,8 @@
     return selected ? measureLayer(selected) : null;
   });
 
-  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = () =>
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   $effect(() => {
     if (!container) return;
@@ -72,9 +73,10 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const effects = new Map<string, LayerEffect>();
+    const reduced = reduceMotion();
     for (const [id, p] of editor.flashProgress(performance.now())) {
       const e = easeOut(p);
-      effects.set(id, reduceMotion ? { scale: 1, opacity: e, shadow: 0 } : { scale: 1 + 0.06 * (1 - e), opacity: 1, shadow: 1 - e });
+      effects.set(id, reduced ? { scale: 1, opacity: e, shadow: 0 } : { scale: 1 + 0.06 * (1 - e), opacity: 1, shadow: 1 - e });
     }
     const frameIndex = editor.frameIndex;
     drawScene(ctx, $state.snapshot(doc) as typeof doc, { image: (id) => editor.image(id, frameIndex), scale, effects });

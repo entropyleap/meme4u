@@ -4,12 +4,12 @@
 
 ## 当前焦点（Active Handoff）
 
-- **阶段锚点**：DESIGN.md 第 8 节 M3 GIF 管线已完成浏览器验收，进入 M4 打磨与上线准备
-- **Git 状态**：main；公开仓库 `https://github.com/entropyleap/meme4u`
-- **代码断点**：M3 全部完成并通过验收：`decode.worker.ts` 预检文件头并在 Worker 内用 `gifuct-js` 解码与按 disposal（0/1/2/3）合成完整帧（`delay <= 10ms` 归一化为 `100ms`）；超出预算（300 帧 / 1080px / 160MB）先弹 `GifBudgetDialog` 提供缩放/抽帧方案；`GifTimeline` 支持播放/暂停（含空格键）与拖拽进度；`encode.worker.ts` 用 `gifenc` 构建多帧采样全局调色板并支持透明 `rgba4444`/`oneBitAlpha`/`dispose: 2`，主线程分批渲染+背压传输+可取消；`ExportDialog` 支持尺寸（100%/75%/50%）、帧率（1×/1/2/1/3，抽帧累加延迟保总时长）、颜色数（256/128/64）与线性进度条。`pnpm typecheck` 0 错误、`pnpm test` 42 个通过、`pnpm build` 成功
-- **避坑备忘**：TypeScript 7 与 svelte-check 不配套，保持 6.x；Tailwind `@theme inline` 里的变量名不能和 `:root` 语义令牌同名（会自引用失效）；字体 CSS 保持 `src/lib/font-faces.ts` 异步加载；Fluent Emoji SVG 显式写入 `width="128" height="128"` 并栅格化为 512px `ImageBitmap`
-- **M3 浏览器验收（本机 Chrome 无头模式，构建产物 + CSP）**：320×240 12 帧透明+`dispose: 2` 动图正常播放、叠字与 emoji 后导出 12 帧透明 GIF（43.8 KB，总时长 960ms 不变，无拖影花屏）；切换 50% + 1/2 帧率 + 64 色导出为 160×120 6 帧（9.5 KB，总时长仍为 960ms）；1200×1200×35 帧超大 GIF 预检弹窗正常并缩至 600×600 平滑打开；控制台零报错、零 CSP 违规
-- **下一步第一件事**：完成 M4（`better-interface` 整体评审、无障碍与对比度检查、多端 375px/桌面截图验收、响应头与缓存部署示例、更新 README 状态）
+- **阶段锚点**：DESIGN.md 第 8 节 M0–M3 全部完成，M4 的 `better-interface` 评审、无障碍与对比度实测、多端/子路径浏览器截图验收及安全/缓存响应头示例全部完成；**仅剩实际服务器部署（待创始人拍板入口）**
+- **Git 状态**：main；公开仓库 `https://github.com/entropyleap/meme4u`；M0–M4 所有代码、测试与文档均已提交推送
+- **代码断点**：无半成品。`pnpm typecheck` 0 错误、`pnpm test` 9 文件 42 个测试全通过、`pnpm build` 成功（含 1,594 个同源 Fluent Emoji Flat SVG、WOFF2 字体切片、GIF 解码/编码双 Worker）；零 Svelte 4 遗留语法
+- **避坑备忘**：TypeScript 7 与 svelte-check 不配套，保持 6.x；Tailwind `@theme inline` 里的变量名不能和 `:root` 语义令牌同名；字体 CSS 保持 `src/lib/font-faces.ts` 异步加载；组件键盘事件处理后需 `stopPropagation()` 并在全局 `onKeydown` 检查 `event.defaultPrevented` 避免方向键误微调图层
+- **M4 浏览器验收（本机 Chrome 无头模式，构建产物挂载 `/meme4u/` 子路径 + 响应头 + CSP）**：13 组浅/深色对比度实测全通过；所有可见按钮均有可访问名称、所有输入均有绑定标签；ARIA 标签页支持方向键切换且不触发图层误微调；`prefers-reduced-motion` 下 GIF 默认不自动播放；个人贴纸删除按钮达 24×24px；375px 与 320px 窄屏均零横向溢出；`/meme4u/` 子路径零 404；全程零第三方网络请求、零控制台报错、零 CSP 违规
+- **下一步第一件事**：请创始人确认部署入口（`tools.37degsi.com/meme4u/` 或独立子域名 `meme4u.37degsi.com`）及目标服务器，确认后再同步 `dist/` 并配置边缘反代响应头上线
 
 ## 待办队列
 
@@ -20,7 +20,8 @@
 - [x] M1：浏览器逐项验收 DESIGN 第 2 节第 1–5、8–11 条，修复问题
 - [x] M2：Fluent Emoji Flat 托盘、个人贴纸、关于页
 - [x] M3：GIF 管线（DESIGN 5.4）
-- [ ] M4：评审、截图验收、响应头、部署（入口待定：独立子域名或 `tools.37degsi.com/meme4u/`）
+- [x] M4：better-interface 评审、无障碍与对比度实测、多端/子路径截图验收、安全响应头与缓存策略文档
+- [ ] M4：确认部署入口与目标服务器后同步 `dist/` 上线（不经创始人同意不碰主站 VPS）
 
 ## 已知问题
 

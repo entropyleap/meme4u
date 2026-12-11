@@ -177,7 +177,7 @@
     if (event.target === dialog) open = false;
   }}
 >
-  <div class="flex max-h-[88dvh] flex-col gap-4 overflow-y-auto p-5">
+  <div class="flex max-h-[88dvh] flex-col gap-4 overflow-y-auto overscroll-contain p-5">
     <div class="flex items-center justify-between">
       <h2 id="export-title" class="m-0 text-base font-semibold">{t('export.title')}</h2>
       <button type="button" class="icon-btn -me-2" aria-label={t('export.close')} onclick={() => (open = false)}>
@@ -337,6 +337,7 @@
     min-inline-size: 2.75rem;
     padding: 0.25rem 0.625rem;
     border-radius: 0.3125rem;
+    border: 1px solid transparent;
     text-align: center;
     font-size: var(--text-label);
     font-weight: 600;

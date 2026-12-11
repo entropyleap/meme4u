@@ -24,21 +24,21 @@
   <section aria-labelledby="add-heading" class="shrink-0">
     <h2 id="add-heading" class="panel-heading mb-2.5">{t('add.heading')}</h2>
     <div class="grid grid-cols-2 gap-1.5">
-      <button type="button" class="tile" onclick={() => editor.addMemeCaptions()}>
+      <button type="button" class="tile col-span-2" onclick={() => editor.addMemeCaptions()}>
         <Rows2 size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
-        <span class="truncate">{t('add.memeCaptions')}</span>
+        <span>{t('add.memeCaptions')}</span>
       </button>
-      <button type="button" class="tile" onclick={() => editor.addTopCaption()}>
+      <button type="button" class="tile col-span-2" onclick={() => editor.addTopCaption()}>
         <PanelTop size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
-        <span class="truncate">{t('add.topCaption')}</span>
+        <span>{t('add.topCaption')}</span>
       </button>
       <button type="button" class="tile" onclick={() => editor.addText()}>
         <Type size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
-        <span class="truncate">{t('add.text')}</span>
+        <span>{t('add.text')}</span>
       </button>
       <button type="button" class="tile" disabled={editor.busy} onclick={addImage}>
         <ImagePlus size={16} strokeWidth={2} aria-hidden="true" class="shrink-0" />
-        <span class="truncate">{t('add.image')}</span>
+        <span>{t('add.image')}</span>
       </button>
     </div>
   </section>
