@@ -11,7 +11,7 @@
     <script>
       (() => {
         try {
-          const stored = localStorage.getItem('meme4u-theme');
+          const stored = localStorage.getItem('tools37-theme') || localStorage.getItem('meme4u-theme');
           const dark = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         } catch {

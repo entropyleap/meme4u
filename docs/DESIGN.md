@@ -207,3 +207,4 @@ src/
 | 2026-12-10 | 个人贴纸最长边 1024px，不降到 512px | 大图上放大贴纸时 512px 会模糊；IndexedDB 容量充裕 |
 | 2026-12-10 | 依赖版本写死，TypeScript 用 6.x | 与 Xgrab 前端一致；svelte-check 搭配 TS 6 使用 |
 | 2026-12-11 | GIF 编码采用多帧采样全局调色板 + 逐帧背压流式写入 | 采样至多 10 帧生成全局调色板避免逐帧闪烁且减小体积；透明 GIF 用 `rgba4444` + `oneBitAlpha` + `dispose: 2`；主线程逐帧让出与 Worker ack 背压避免卡顿与 OOM |
+| 2026-12-11 | 与同域兄弟工具 Xgrab 共享主题/语言偏好、顶栏切换入口及同源 IndexedDB 媒体交接 | 保持 meme4u 纯静态零后端与荧光黄主按钮特色，与 Xgrab 统一浅/深背景色阶、圆角规范与 56px 顶栏设计；读写共享 `tools37-theme` / `tools37-locale`（兼容旧键）；收到 `?from=xgrab` 时从同源 IndexedDB（`tools37-handoff`）取出图片或 GIF 并立即清空，零外联请求、不放宽 CSP |

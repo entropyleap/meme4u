@@ -1,5 +1,6 @@
 export type Theme = 'light' | 'dark';
 
+const SHARED_STORAGE_KEY = 'tools37-theme';
 const STORAGE_KEY = 'meme4u-theme';
 
 function currentTheme(): Theme {
@@ -16,6 +17,7 @@ export function setTheme(next: Theme): void {
   root.dataset.theme = next;
   theme.value = next;
   try {
+    localStorage.setItem(SHARED_STORAGE_KEY, next);
     localStorage.setItem(STORAGE_KEY, next);
   } catch {
     // Private mode: the choice still applies for this visit.
@@ -30,7 +32,7 @@ export function watchSystemTheme(): () => void {
   const onChange = (event: MediaQueryListEvent) => {
     let stored: string | null = null;
     try {
-      stored = localStorage.getItem(STORAGE_KEY);
+      stored = localStorage.getItem(SHARED_STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
     } catch {
       stored = null;
     }

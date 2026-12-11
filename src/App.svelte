@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import AboutDialog from './components/AboutDialog.svelte';
   import AddPanel from './components/AddPanel.svelte';
   import EmptyState from './components/EmptyState.svelte';
@@ -12,6 +13,7 @@
   import Workspace from './components/Workspace.svelte';
   import { editor } from './lib/editor.svelte';
   import { applyLocaleDocument, i18n, t } from './lib/i18n.svelte';
+  import { consumeHandoffMedia } from './lib/io/handoff';
   import { hasFiles, imageFileFrom } from './lib/io/import';
   import { isEditableTarget, shortcutFor } from './lib/shortcuts';
   import { watchSystemTheme } from './lib/theme.svelte';
@@ -28,6 +30,12 @@
   });
 
   $effect(() => watchSystemTheme());
+
+  onMount(() => {
+    void consumeHandoffMedia().then((file) => {
+      if (file) void editor.open(file);
+    });
+  });
 
   async function openOrAdd(file: File) {
     if (editor.doc) await editor.addImageFile(file);

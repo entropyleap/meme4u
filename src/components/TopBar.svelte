@@ -15,8 +15,18 @@
 <header class="flex min-h-14 min-w-0 items-center gap-1 border-b border-separator bg-panel px-2 sm:gap-2 sm:px-4">
   <a href="./" class="flex shrink-0 items-baseline gap-3 rounded-md no-underline" onclick={(e) => { if (editor.doc) e.preventDefault(); }}>
     <span class="font-display text-[1.35rem] leading-none tracking-[0.01em] text-ink sm:text-[1.625rem]">meme4u</span>
-    <span class="hidden text-label text-ink-2 md:inline">{t('brand.tagline')}</span>
+    <span class="hidden text-label text-ink-2 xl:inline">{t('brand.tagline')}</span>
   </a>
+
+  <nav
+    class="tool-switcher ms-1 sm:ms-3"
+    class:hidden={!!editor.doc}
+    class:md:inline-flex={!!editor.doc}
+    aria-label={t('nav.toolsSwitcher')}
+  >
+    <a href="../xgrab/" class="tool-tab">Xgrab</a>
+    <a href="./" class="tool-tab" aria-current="page" onclick={(e) => { if (editor.doc) e.preventDefault(); }}>meme4u</a>
+  </nav>
 
   {#if editor.doc}
     <div class="ms-1 flex items-center gap-0 sm:ms-4 sm:gap-0.5">

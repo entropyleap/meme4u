@@ -1,10 +1,12 @@
 export type Locale = 'en' | 'zh';
 
+const SHARED_STORAGE_KEY = 'tools37-locale';
 const STORAGE_KEY = 'meme4u-locale';
 
 const en = {
   'meta.title': 'meme4u — Make a meme. Leave no trace.',
   'brand.tagline': 'Make a meme. Leave no trace.',
+  'nav.toolsSwitcher': 'Switch tool',
   'locale.toZh': 'Switch to Chinese',
   'locale.toEn': 'Switch to English',
   'theme.toLight': 'Switch to light theme',
@@ -173,6 +175,7 @@ export type MessageKey = keyof typeof en;
 const zh: Record<MessageKey, string> = {
   'meta.title': 'meme4u — 做个梗图，用完就走',
   'brand.tagline': '做个梗图，用完就走',
+  'nav.toolsSwitcher': '切换工具',
   'locale.toZh': '切换到中文',
   'locale.toEn': '切换到英文',
   'theme.toLight': '切换到浅色主题',
@@ -350,7 +353,8 @@ export function resolveLocale(storedValue: string | null | undefined, languages:
 
 function readStoredLocale(): string | null {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(SHARED_STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
   }
@@ -385,6 +389,7 @@ export function applyLocaleDocument(): void {
 export function setLocale(locale: Locale): void {
   i18n.locale = locale;
   try {
+    localStorage.setItem(SHARED_STORAGE_KEY, locale);
     localStorage.setItem(STORAGE_KEY, locale);
   } catch {
     // Private mode: the choice still applies for this visit.
