@@ -73,7 +73,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.125rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     border: 1px solid transparent;
   }
   .row.selected {
@@ -91,7 +91,7 @@
     gap: 0.5rem;
     min-block-size: 1.75rem;
     padding-inline: 0.25rem;
-    border-radius: 0.375rem;
+    border-radius: var(--radius);
     color: var(--color-text);
     text-align: start;
   }

@@ -65,7 +65,7 @@
     gap: 0.375rem;
     min-block-size: 2.375rem;
     padding-inline: 0.5rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     border: 1px solid var(--color-border-separator);
     background: var(--color-bg-panel);
     color: var(--color-text);
@@ -93,7 +93,7 @@
     font-size: var(--text-caption);
     font-variant-numeric: tabular-nums;
     padding: 0.0625rem 0.375rem;
-    border-radius: 0.25rem;
+    border-radius: var(--radius);
     background: var(--color-bg-subtle);
     color: var(--color-text);
     white-space: nowrap;

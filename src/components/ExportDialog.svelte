@@ -200,7 +200,7 @@
     {#if format === 'gif' && rendering}
       <div class="flex items-center gap-3">
         <div
-          class="h-2 flex-1 overflow-hidden rounded-full bg-subtle"
+          class="h-2 flex-1 overflow-hidden rounded-sm bg-subtle"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
@@ -319,7 +319,7 @@
   .segmented {
     display: inline-flex;
     padding: 0.1875rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     background: var(--color-bg-subtle);
   }
   .segmented label {
@@ -336,7 +336,7 @@
     display: block;
     min-inline-size: 2.75rem;
     padding: 0.25rem 0.625rem;
-    border-radius: 0.3125rem;
+    border-radius: var(--radius);
     border: 1px solid transparent;
     text-align: center;
     font-size: var(--text-label);

@@ -284,7 +284,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     padding: 0.1875rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     background: var(--color-bg-subtle);
     gap: 0.1875rem;
   }
@@ -294,7 +294,7 @@
     justify-content: center;
     gap: 0.375rem;
     min-block-size: 1.875rem;
-    border-radius: 0.375rem;
+    border-radius: var(--radius);
     border: 1px solid transparent;
     font-size: var(--text-label);
     font-weight: 600;
@@ -311,7 +311,7 @@
   .cat {
     flex-shrink: 0;
     padding: 0.1875rem 0.5rem;
-    border-radius: 999px;
+    border-radius: var(--radius);
     border: 1px solid var(--color-border-separator);
     background: var(--color-bg-panel);
     color: var(--color-text-secondary);
@@ -328,7 +328,7 @@
     display: grid;
     place-items: center;
     aspect-ratio: 1;
-    border-radius: 0.5rem;
+    border-radius: var(--radius);
     transition-property: background-color, scale;
     transition-duration: 150ms;
     transition-timing-function: ease-out;
@@ -348,7 +348,7 @@
   }
   .sticker-card {
     aspect-ratio: 1;
-    border-radius: 0.625rem;
+    border-radius: var(--radius);
     border: 1px solid var(--color-border-separator);
     background-color: var(--color-bg-subtle);
     background-image: conic-gradient(var(--color-bg-desk) 25%, transparent 0 50%, var(--color-bg-desk) 0 75%, transparent 0);
@@ -376,7 +376,7 @@
     place-items: center;
     inline-size: 1.5rem;
     block-size: 1.5rem;
-    border-radius: 999px;
+    border-radius: var(--radius);
     border: 1px solid var(--color-border-control);
     background: var(--color-bg-panel);
     color: var(--color-status-danger);

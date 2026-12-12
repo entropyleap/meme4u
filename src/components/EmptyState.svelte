@@ -65,7 +65,7 @@
   .sticker {
     inline-size: min(100%, 34rem);
     padding: 0.625rem;
-    border-radius: 1.375rem;
+    border-radius: var(--radius);
     background: #ffffff;
     box-shadow: var(--shadow-sticker);
     rotate: -2deg;
@@ -77,7 +77,7 @@
     align-items: center;
     aspect-ratio: 4 / 3;
     padding: 1.25rem 1rem;
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
     background-color: #2b2d31;
     background-image: conic-gradient(#33363b 25%, transparent 0 50%, #33363b 0 75%, transparent 0);
     background-size: 2rem 2rem;
