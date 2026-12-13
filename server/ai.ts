@@ -440,6 +440,34 @@ function extractDataUrlFromChatImagePayload(payload: unknown): string | null {
   return null;
 }
 
+function isSiliconFlow(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return host === 'api.siliconflow.cn' || host === 'api.siliconflow.com' || host.endsWith('.siliconflow.cn') || host.endsWith('.siliconflow.com');
+  } catch {
+    return false;
+  }
+}
+
+function sniffRasterMime(buf: Buffer): string | null {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (
+    buf.length >= 12 &&
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x45 &&
+    buf[10] === 0x42 &&
+    buf[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 async function normalizeImageToDataUrl(rawUrlOrData: string, deps: AiRequestDeps): Promise<string> {
   if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawUrlOrData)) {
     return rawUrlOrData;
@@ -453,12 +481,16 @@ async function normalizeImageToDataUrl(rawUrlOrData: string, deps: AiRequestDeps
     if (!res.ok) {
       throw new AiUpstreamError(502, 'IMAGE_DOWNLOAD_FAILED', `Failed to fetch generated image (HTTP ${res.status})`);
     }
-    const contentType = (res.headers.get('content-type') ?? 'image/png').split(';')[0]?.trim().toLowerCase() ?? 'image/png';
-    if (!/^image\/(png|jpeg|jpg|webp)$/.test(contentType)) {
+    const buf = await readBufferWithCap(res, 12 * 1024 * 1024);
+    const headerType = (res.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    const mime = /^image\/(png|jpeg|jpg|webp)$/.test(headerType)
+      ? headerType === 'image/jpg'
+        ? 'image/jpeg'
+        : headerType
+      : sniffRasterMime(buf);
+    if (!mime) {
       throw new AiUpstreamError(502, 'IMAGE_INVALID_TYPE', 'Generated asset was not a supported raster image');
     }
-    const buf = await readBufferWithCap(res, 12 * 1024 * 1024);
-    const mime = contentType === 'image/jpg' ? 'image/jpeg' : contentType;
     return `data:${mime};base64,${buf.toString('base64')}`;
   } finally {
     clearTimeout(timer);
@@ -503,23 +535,28 @@ export async function generateMemeImage(
     return normalizeImageToDataUrl(extracted, deps);
   }
 
-  // Standard OpenAI-compatible POST /images/generations
+  // Standard OpenAI-compatible & SiliconFlow POST /images/generations
   const url = joinApiPath(endpoint.baseUrl, '/images/generations');
   await validateExternalUrl(url, deps.urlOptions);
   const fetchFn = deps.fetchFn ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 65_000);
   try {
-    const body: Record<string, unknown> = {
-      model: endpoint.model,
-      prompt: imagePrompt,
-      n: 1,
-      size: '1024x1024',
-    };
-    // Avoid sending response_format for gpt-image-* models which return b64_json by default and reject response_format
-    if (!/^gpt-image-/i.test(endpoint.model)) {
-      body.response_format = 'b64_json';
-    }
+    const siliconFlow = isSiliconFlow(endpoint.baseUrl);
+    const body: Record<string, unknown> = siliconFlow
+      ? {
+          model: endpoint.model,
+          prompt: imagePrompt,
+          image_size: '1024x1024',
+          batch_size: 1,
+        }
+      : {
+          model: endpoint.model,
+          prompt: imagePrompt,
+          n: 1,
+          size: '1024x1024',
+          ...(!/^gpt-image-/i.test(endpoint.model) ? { response_format: 'b64_json' } : {}),
+        };
 
     const res = await fetchFn(url, {
       method: 'POST',
@@ -541,8 +578,16 @@ export async function generateMemeImage(
       throw new AiUpstreamError(mapped, 'IMAGE_UPSTREAM_ERROR', msg);
     }
 
-    const data = (payload as { data?: Array<{ b64_json?: unknown; url?: unknown }> })?.data;
-    const first = Array.isArray(data) ? data[0] : undefined;
+    const parsed = payload as {
+      data?: Array<{ b64_json?: unknown; url?: unknown }>;
+      images?: Array<{ b64_json?: unknown; url?: unknown }>;
+    };
+    const items = Array.isArray(parsed?.data)
+      ? parsed.data
+      : Array.isArray(parsed?.images)
+        ? parsed.images
+        : [];
+    const first = items[0];
     if (typeof first?.b64_json === 'string' && first.b64_json.trim()) {
       return `data:image/png;base64,${first.b64_json.trim()}`;
     }

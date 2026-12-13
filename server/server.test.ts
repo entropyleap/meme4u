@@ -79,7 +79,7 @@ describe('meme4u HTTP server', () => {
       AI_RATE_LIMIT_PER_MIN: '10',
     });
 
-    const mockFetch: typeof fetch = async (input) => {
+    const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith('/chat/completions')) {
         return new Response(
@@ -100,6 +100,22 @@ describe('meme4u HTTP server', () => {
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
+      }
+      if (url.startsWith('https://api.siliconflow.cn/v1/images/generations')) {
+        const reqBody = JSON.parse(String(init?.body ?? '{}')) as { image_size?: string };
+        if (reqBody.image_size !== '1024x1024') {
+          return new Response(JSON.stringify({ error: { message: 'missing image_size' } }), { status: 400 });
+        }
+        return new Response(JSON.stringify({ images: [{ url: 'https://cdn.siliconflow.example/out.png' }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === 'https://cdn.siliconflow.example/out.png') {
+        return new Response(Buffer.from(fakePngB64, 'base64'), {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' },
+        });
       }
       if (url.endsWith('/images/generations')) {
         return new Response(JSON.stringify({ data: [{ b64_json: fakePngB64 }] }), {
@@ -230,5 +246,27 @@ describe('meme4u HTTP server', () => {
       body: JSON.stringify({ imageDataUrl: imgUrl, locale: 'zh', style: 'work', topic: '周一早九困到翻白眼的猫', byok }),
     });
     expect(capWithTopic.status).toBe(200);
+  });
+
+  it('supports SiliconFlow image_size request and { images: [{ url }] } response with octet-stream PNG', async () => {
+    const res = await fetch(`${baseUrl}/api/ai/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.40' },
+      body: JSON.stringify({
+        prompt: '周一打工人小猫',
+        locale: 'zh',
+        style: 'work',
+        byok: {
+          baseUrl: 'https://api.siliconflow.cn/v1',
+          apiKey: 'sk-sf-test',
+          model: 'Qwen/Qwen2.5-VL-72B-Instruct',
+          imageModel: 'black-forest-labs/FLUX.1-schnell',
+          imageProtocol: 'images',
+        },
+      }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { imageDataUrl: string };
+    expect(data.imageDataUrl).toMatch(/^data:image\/png;base64,/);
   });
 });
