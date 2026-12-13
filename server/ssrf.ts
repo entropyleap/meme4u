@@ -23,17 +23,52 @@ function isPrivateIpv4(ip: string): boolean {
   return false;
 }
 
+function parseIpv6Groups(ip: string): number[] | null {
+  let text = ip;
+  const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted?.[1] && dotted[2]) {
+    const octets = dotted[2].split('.').map((n) => Number.parseInt(n, 10));
+    if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const [a, b, c, d] = octets as [number, number, number, number];
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail].map((g) =>
+    Number.parseInt(g, 16),
+  );
+  return groups.length === 8 && groups.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/** IPv4 address embedded in an IPv6 literal (IPv4-mapped, IPv4-compatible, or NAT64 64:ff9b::/96), if any. */
+function embeddedIpv4(groups: number[]): string | null {
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [number, number, number, number, number, number, number, number];
+  const v4 = `${g6 >> 8}.${g6 & 0xff}.${g7 >> 8}.${g7 & 0xff}`;
+  const upperZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0;
+  if (upperZero && g4 === 0 && g5 === 0xffff) return v4;
+  if (upperZero && g4 === 0 && g5 === 0 && (g6 !== 0 || g7 > 1)) return v4;
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return v4;
+  return null;
+}
+
 export function isPrivateIp(rawIp: string): boolean {
   const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
   const version = isIP(ip);
   if (version === 4) return isPrivateIpv4(ip);
   if (version === 6) {
-    if (ip === '::' || ip === '::1') return true;
-    if (ip.startsWith('fc') || ip.startsWith('fd')) return true; // ULA fc00::/7
-    if (ip.startsWith('fe8') || ip.startsWith('fe9') || ip.startsWith('fea') || ip.startsWith('feb')) return true; // fe80::/10
-    if (ip.startsWith('ff')) return true; // multicast
-    const v4Mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (v4Mapped?.[1]) return isPrivateIpv4(v4Mapped[1]);
+    const groups = parseIpv6Groups(ip);
+    if (!groups) return true;
+    if (groups.slice(0, 7).every((g) => g === 0) && (groups[7] === 0 || groups[7] === 1)) return true; // :: and ::1
+    const v4 = embeddedIpv4(groups);
+    if (v4) return isPrivateIpv4(v4);
+    const first = groups[0] as number;
+    if ((first & 0xfe00) === 0xfc00) return true; // ULA fc00::/7
+    if ((first & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+    if ((first & 0xff00) === 0xff00) return true; // multicast
     return false;
   }
   return true;

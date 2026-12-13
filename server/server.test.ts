@@ -35,6 +35,36 @@ describe('SSRF guard', () => {
   });
 });
 
+describe('SSRF guard: IPv6 literals embedding IPv4', () => {
+  const blocked = [
+    '::ffff:127.0.0.1',
+    '::ffff:7f00:1',
+    '::ffff:169.254.169.254',
+    '::ffff:a9fe:a9fe',
+    '64:ff9b::7f00:1',
+    '64:ff9b::a9fe:a9fe',
+    '::127.0.0.1',
+    '::7f00:1',
+    '::10.0.0.5',
+  ];
+
+  it.each(blocked)('isPrivateIp blocks %s', (ip) => {
+    expect(isPrivateIp(ip)).toBe(true);
+  });
+
+  it.each(blocked)('validateExternalUrl rejects https://[%s]/ without DNS lookup', async (ip) => {
+    await expect(validateExternalUrl(`https://[${ip}]/v1`)).rejects.toThrow(UnsafeUrlError);
+  });
+
+  it('still allows public IPv4 and IPv6 addresses, including embedded public IPv4', async () => {
+    expect(isPrivateIp('::ffff:8.8.8.8')).toBe(false);
+    expect(isPrivateIp('64:ff9b::808:808')).toBe(false);
+    expect(isPrivateIp('2606:4700:4700::1111')).toBe(false);
+    const ok = await validateExternalUrl('https://[2606:4700:4700::1111]/v1');
+    expect(ok.hostname).toBe('[2606:4700:4700::1111]');
+  });
+});
+
 describe('AI parsers & protocol detection', () => {
   it('extracts JSON caption suggestions even inside fenced markdown', () => {
     const raw = '```json\n{"suggestions":[{"layout":"top-bottom","top":"周一早上","bottom":"灵魂已离线","tag":"职场"},{"layout":"top-caption","top":"我以为五分钟能改完的 bug","bottom":"","tag":"吐槽"}]}\n```';
