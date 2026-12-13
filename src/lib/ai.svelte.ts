@@ -40,16 +40,18 @@ export interface ProviderPreset {
   model: string;
   imageModel: string;
   imageProtocol: ImageProtocol;
+  textOnly?: boolean;
 }
 
 export const AI_PRESETS: readonly ProviderPreset[] = [
   {
-    id: 'openai',
-    label: 'OpenAI',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
-    imageModel: 'gpt-image-1',
-    imageProtocol: 'images',
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
+    imageModel: '',
+    imageProtocol: 'auto',
+    textOnly: true,
   },
   {
     id: 'openrouter',
@@ -65,6 +67,14 @@ export const AI_PRESETS: readonly ProviderPreset[] = [
     baseUrl: 'https://api.siliconflow.cn/v1',
     model: 'Qwen/Qwen2.5-VL-72B-Instruct',
     imageModel: 'black-forest-labs/FLUX.1-schnell',
+    imageProtocol: 'images',
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+    imageModel: 'gpt-image-1',
     imageProtocol: 'images',
   },
   {

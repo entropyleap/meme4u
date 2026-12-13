@@ -31,10 +31,12 @@
       enabled: true,
       baseUrl: preset.baseUrl,
       model: preset.model,
-      imageModel: preset.imageModel,
+      imageModel: preset.imageModel || draft.imageModel,
       imageProtocol: preset.imageProtocol,
     };
   }
+
+  const isDeepSeek = $derived(draft.baseUrl.toLowerCase().includes('deepseek.com'));
 
   function save(event: SubmitEvent) {
     event.preventDefault();
@@ -109,6 +111,11 @@
               </button>
             {/each}
           </div>
+          {#if isDeepSeek}
+            <p class="mt-2 mb-0 rounded-sm border border-separator bg-subtle px-2.5 py-1.5 text-caption leading-snug text-ink-2">
+              {t('ai.settings.deepseekNote')}
+            </p>
+          {/if}
         </div>
 
         <label class="block">
