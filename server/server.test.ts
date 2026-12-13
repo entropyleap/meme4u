@@ -1,3 +1,4 @@
+import { request as httpRequest } from 'node:http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -268,5 +269,87 @@ describe('meme4u HTTP server', () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as { imageDataUrl: string };
     expect(data.imageDataUrl).toMatch(/^data:image\/png;base64,/);
+  });
+});
+
+describe('cross-site POST guard on /api/ai/*', () => {
+  let server: ReturnType<typeof createMemeServer>;
+  let port: number;
+  let upstreamCalls = 0;
+  const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const body = JSON.stringify({ imageDataUrl: img, locale: 'zh', style: 'work' });
+
+  beforeAll(async () => {
+    const config = loadConfig({
+      STATIC_DIR: os.tmpdir(),
+      AI_BASE_URL: 'https://mock-ai.example/v1',
+      AI_API_KEY: 'sk-site-test',
+      AI_VISION_MODEL: 'gpt-4o-mini',
+      AI_RATE_LIMIT_PER_MIN: '100',
+      AI_CAPTION_DAILY_LIMIT: '100',
+      ALLOWED_ORIGINS: 'https://tools.example.com',
+    });
+    const mockFetch: typeof fetch = async () => {
+      upstreamCalls += 1;
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions: [{ layout: 'top-caption', top: 'ok', bottom: '', tag: 't' }] }) } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+    server = createMemeServer({
+      config,
+      aiDeps: { fetchFn: mockFetch, urlOptions: { lookupFn: async () => [{ address: '1.1.1.1' }] } },
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  function post(headers: Record<string, string>): Promise<{ status: number; text: string }> {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest(
+        { host: '127.0.0.1', port, path: '/api/ai/caption', method: 'POST', headers: { 'content-length': String(Buffer.byteLength(body)), ...headers } },
+        (res) => {
+          let text = '';
+          res.on('data', (chunk) => (text += chunk));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
+        },
+      );
+      req.on('error', reject);
+      req.end(body);
+    });
+  }
+
+  it('rejects a text/plain POST from a foreign Origin without calling the upstream', async () => {
+    const before = upstreamCalls;
+    const res = await post({ 'content-type': 'text/plain', origin: 'https://evil.example', host: `127.0.0.1:${port}` });
+    expect([403, 415]).toContain(res.status);
+    expect(upstreamCalls).toBe(before);
+  });
+
+  it('rejects a JSON POST from a foreign Origin (403) and a same-origin non-JSON POST (415)', async () => {
+    const before = upstreamCalls;
+    const foreign = await post({ 'content-type': 'application/json', origin: 'https://evil.example', host: `127.0.0.1:${port}` });
+    expect(foreign.status).toBe(403);
+    const plain = await post({ 'content-type': 'text/plain', origin: `http://127.0.0.1:${port}`, host: `127.0.0.1:${port}` });
+    expect(plain.status).toBe(415);
+    const nullOrigin = await post({ 'content-type': 'application/json', origin: 'null', host: `127.0.0.1:${port}` });
+    expect(nullOrigin.status).toBe(403);
+    expect(upstreamCalls).toBe(before);
+  });
+
+  it('still serves same-origin JSON, no-Origin JSON (curl), and configured ALLOWED_ORIGINS', async () => {
+    const before = upstreamCalls;
+    const host = `127.0.0.1:${port}`;
+    const sameOrigin = await post({ 'content-type': 'application/json; charset=utf-8', origin: `http://${host}`, host });
+    expect(sameOrigin.status).toBe(200);
+    const noOrigin = await post({ 'content-type': 'application/json', host });
+    expect(noOrigin.status).toBe(200);
+    const allowed = await post({ 'content-type': 'application/json', origin: 'https://tools.example.com', host });
+    expect(allowed.status).toBe(200);
+    expect(upstreamCalls).toBe(before + 3);
   });
 });

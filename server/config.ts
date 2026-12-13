@@ -1,3 +1,5 @@
+import { parseAllowedOrigins } from './origin.js';
+
 export type ImageProtocol = 'auto' | 'images' | 'chat';
 
 export interface ServerConfig {
@@ -5,6 +7,7 @@ export interface ServerConfig {
   port: number;
   staticDir: string;
   trustedIpHeader: string;
+  allowedOrigins: string[];
   aiBaseUrl: string;
   aiApiKey: string;
   aiVisionModel: string;
@@ -56,6 +59,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     port: intEnv(env, 'PORT', 8789, 1, 65535),
     staticDir: (env.STATIC_DIR ?? '').trim() || 'dist',
     trustedIpHeader: (env.TRUSTED_IP_HEADER ?? '').trim().toLowerCase() || 'cf-connecting-ip',
+    allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
     aiBaseUrl,
     aiApiKey,
     aiVisionModel,
