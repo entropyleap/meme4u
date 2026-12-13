@@ -38,6 +38,12 @@
       if (err.code === 'RATE_LIMITED' || err.code === 'BUSY') {
         return { message: t('ai.error.rateLimit'), openSettings: false };
       }
+      if (err.code === 'IMAGE_PROVIDER_UNSUPPORTED') {
+        return { message: t('ai.error.imageUnsupported'), openSettings: true };
+      }
+      if (err.code === 'VISION_NOT_SUPPORTED') {
+        return { message: t('ai.error.visionUnsupported'), openSettings: true };
+      }
       if (err.status === 401) {
         return { message: t('ai.error.auth'), openSettings: true };
       }

@@ -70,6 +70,9 @@
           suggestSettings = true;
         } else if (err.code === 'RATE_LIMITED' || err.code === 'BUSY') {
           aiError = t('ai.error.rateLimit');
+        } else if (err.code === 'IMAGE_PROVIDER_UNSUPPORTED') {
+          aiError = t('ai.error.imageUnsupported');
+          suggestSettings = true;
         } else if (err.status === 401) {
           aiError = t('ai.error.auth');
           suggestSettings = true;

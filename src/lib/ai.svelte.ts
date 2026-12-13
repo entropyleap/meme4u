@@ -137,6 +137,8 @@ export class AiClientError extends Error {
     this.suggestSettings =
       code === 'AI_NOT_CONFIGURED' ||
       code === 'AI_IMAGE_NOT_CONFIGURED' ||
+      code === 'IMAGE_PROVIDER_UNSUPPORTED' ||
+      code === 'VISION_NOT_SUPPORTED' ||
       code === 'DAILY_QUOTA_EXCEEDED' ||
       code === 'GLOBAL_QUOTA_EXCEEDED' ||
       status === 401;

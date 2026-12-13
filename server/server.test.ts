@@ -201,4 +201,34 @@ describe('meme4u HTTP server', () => {
     expect(data.imageDataUrl).toMatch(/^data:image\/png;base64,/);
     expect(data.suggestions.length).toBeGreaterThan(0);
   });
+
+  it('handles DeepSeek text-only API cleanly for captioning and image generation', async () => {
+    const imgUrl = `data:image/png;base64,${fakePngB64}`;
+    const byok = { baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-ds-test', model: 'deepseek-chat' };
+
+    const genRes = await fetch(`${baseUrl}/api/ai/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.30' },
+      body: JSON.stringify({ prompt: '打工人猫', locale: 'zh', style: 'work', byok }),
+    });
+    expect(genRes.status).toBe(400);
+    const genErr = (await genRes.json()) as { error: { code: string } };
+    expect(genErr.error.code).toBe('IMAGE_PROVIDER_UNSUPPORTED');
+
+    const capNoTopic = await fetch(`${baseUrl}/api/ai/caption`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.30' },
+      body: JSON.stringify({ imageDataUrl: imgUrl, locale: 'zh', style: 'work', byok }),
+    });
+    expect(capNoTopic.status).toBe(400);
+    const capErr = (await capNoTopic.json()) as { error: { code: string } };
+    expect(capErr.error.code).toBe('VISION_NOT_SUPPORTED');
+
+    const capWithTopic = await fetch(`${baseUrl}/api/ai/caption`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.30' },
+      body: JSON.stringify({ imageDataUrl: imgUrl, locale: 'zh', style: 'work', topic: '周一早九困到翻白眼的猫', byok }),
+    });
+    expect(capWithTopic.status).toBe(200);
+  });
 });

@@ -220,6 +220,15 @@ async function callChatCompletions(
   }
 }
 
+function isDeepSeekOfficial(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return host === 'api.deepseek.com' || host.endsWith('.deepseek.com');
+  } catch {
+    return false;
+  }
+}
+
 export async function generateMemeCaptions(
   input: {
     imageDataUrl: string;
@@ -235,17 +244,42 @@ export async function generateMemeCaptions(
       ? '输出简体中文梗图文案，口语自然有网感；每条尽量简短有力（top-bottom 每行建议 4-14 字，top-caption 建议 8-28 字）。'
       : 'Write punchy English meme captions; keep lines short and readable (top-bottom: 3-9 words per line; top-caption: 6-18 words).';
   const styleRule = STYLE_INSTRUCTIONS[input.style][input.locale];
-  const topicLine = input.topic?.trim() ? `\nUser context/topic hint: ${input.topic.trim().slice(0, 200)}` : '';
+  const topicText = input.topic?.trim().slice(0, 200) ?? '';
+  const topicLine = topicText ? `\nUser context/topic hint: ${topicText}` : '';
+
+  const textOnly = isDeepSeekOfficial(endpoint.baseUrl);
+  if (textOnly && !topicText) {
+    throw new AiUpstreamError(
+      400,
+      'VISION_NOT_SUPPORTED',
+      'DeepSeek official API is text-only. Describe the image in the topic box, or switch to a vision model.',
+    );
+  }
 
   const systemPrompt = [
     'You are a top-tier internet meme writer.',
-    'Inspect the user image carefully (expressions, objects, contrast, vibe) and craft 4 distinct, hilarious meme caption options.',
+    textOnly
+      ? 'Based on the user’s description of their image, craft 4 distinct, hilarious meme caption options.'
+      : 'Inspect the user image carefully (expressions, objects, contrast, vibe) and craft 4 distinct, hilarious meme caption options.',
     langRule,
     `Style direction: ${styleRule}`,
     'Mix layouts naturally: include both "top-bottom" (classic setup top + punchline bottom) and "top-caption" (single witty caption above the image with empty bottom).',
     'Return ONLY valid JSON with this exact schema (no markdown commentary):',
     '{"suggestions":[{"layout":"top-bottom","top":"...","bottom":"...","tag":"2-4 char label"}]}',
   ].join('\n');
+
+  const userContent = textOnly
+    ? `Write 4 meme caption ideas for an image described as: ${topicText}`
+    : [
+        {
+          type: 'text',
+          text: `Write 4 meme caption ideas for this image.${topicLine}`,
+        },
+        {
+          type: 'image_url',
+          image_url: { url: input.imageDataUrl },
+        },
+      ];
 
   const payload = await callChatCompletions(
     endpoint,
@@ -255,19 +289,7 @@ export async function generateMemeCaptions(
       max_tokens: 600,
       messages: [
         { role: 'system', content: systemPrompt },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: `Write 4 meme caption ideas for this image.${topicLine}`,
-            },
-            {
-              type: 'image_url',
-              image_url: { url: input.imageDataUrl },
-            },
-          ],
-        },
+        { role: 'user', content: userContent },
       ],
     },
     35_000,
@@ -448,6 +470,14 @@ export async function generateMemeImage(
   endpoint: UpstreamEndpoint,
   deps: AiRequestDeps = {},
 ): Promise<string> {
+  if (isDeepSeekOfficial(endpoint.baseUrl)) {
+    throw new AiUpstreamError(
+      400,
+      'IMAGE_PROVIDER_UNSUPPORTED',
+      'DeepSeek official API does not support image generation. Configure a separate Image Base URL (e.g. SiliconFlow / OpenRouter / OpenAI) in AI Settings.',
+    );
+  }
+
   const protocol = resolveImageProtocol(endpoint);
 
   if (protocol === 'chat') {
