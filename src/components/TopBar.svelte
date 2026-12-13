@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { Download, FilePlus2, Info, Moon, Redo2, Sun, Undo2 } from '@lucide/svelte';
+  import { Download, FilePlus2, Info, Moon, Redo2, Sparkles, Sun, Undo2 } from '@lucide/svelte';
+  import { ai } from '../lib/ai.svelte';
   import { editor } from '../lib/editor.svelte';
   import { i18n, modKey, setLocale, t } from '../lib/i18n.svelte';
   import { setTheme, theme } from '../lib/theme.svelte';
 
-  let { onexport, onabout }: { onexport: () => void; onabout: () => void } = $props();
+  let { onexport, onabout, onaisettings }: { onexport: () => void; onabout: () => void; onaisettings: () => void } = $props();
 
   function startOver() {
     if (editor.dirty && !confirm(t('confirm.new'))) return;
+    ai.clearSuggestions();
     editor.reset();
   }
 </script>
@@ -63,6 +65,17 @@
         <FilePlus2 size={18} strokeWidth={2} aria-hidden="true" />
       </button>
     {/if}
+    <button
+      type="button"
+      class="icon-btn max-sm:size-8"
+      class:hidden={!!editor.doc}
+      class:sm:inline-grid={!!editor.doc}
+      aria-label={t('action.aiSettings')}
+      title={t('action.aiSettings')}
+      onclick={onaisettings}
+    >
+      <Sparkles size={18} strokeWidth={2} aria-hidden="true" />
+    </button>
     <button
       type="button"
       class="icon-btn max-sm:size-8"

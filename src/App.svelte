@@ -11,14 +11,21 @@
   import { watchSystemTheme } from './lib/theme.svelte';
   import { notify } from './lib/toast.svelte';
 
-  type EditorWorkspaceComponent = Component<{ dragging: boolean; exportOpen?: boolean; aboutOpen: boolean }, Record<string, never>, 'exportOpen'>;
+  type EditorWorkspaceComponent = Component<
+    { dragging: boolean; exportOpen?: boolean; aboutOpen: boolean; onopensettings: () => void },
+    Record<string, never>,
+    'exportOpen'
+  >;
   type AboutDialogComponent = Component<{ open: boolean }, Record<string, never>, 'open'>;
+  type AiSettingsDialogComponent = Component<{ open: boolean }, Record<string, never>, 'open'>;
 
   let exportOpen = $state(false);
   let aboutOpen = $state(false);
+  let aiSettingsOpen = $state(false);
   let dragDepth = $state(0);
   let EditorWorkspace = $state<EditorWorkspaceComponent | null>(null);
   let AboutDialog = $state<AboutDialogComponent | null>(null);
+  let AiSettingsDialog = $state<AiSettingsDialogComponent | null>(null);
   const dragging = $derived(dragDepth > 0);
 
   let editorLoadPromise: Promise<void> | null = null;
@@ -51,6 +58,21 @@
     return aboutLoadPromise;
   }
 
+  let aiSettingsLoadPromise: Promise<void> | null = null;
+  function loadAiSettingsDialog() {
+    if (AiSettingsDialog) return Promise.resolve();
+    if (!aiSettingsLoadPromise) {
+      aiSettingsLoadPromise = import('./components/AiSettingsDialog.svelte')
+        .then((mod) => {
+          AiSettingsDialog = mod.default;
+        })
+        .catch(() => {
+          aiSettingsLoadPromise = null;
+        });
+    }
+    return aiSettingsLoadPromise;
+  }
+
   $effect(() => {
     void i18n.locale;
     applyLocaleDocument();
@@ -67,6 +89,12 @@
   $effect(() => {
     if (aboutOpen) {
       void loadAboutDialog();
+    }
+  });
+
+  $effect(() => {
+    if (aiSettingsOpen) {
+      void loadAiSettingsDialog();
     }
   });
 
@@ -99,7 +127,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || exportOpen || aboutOpen || editor.pendingGifBudget || isEditableTarget(event.target)) return;
+    if (event.defaultPrevented || exportOpen || aboutOpen || aiSettingsOpen || editor.pendingGifBudget || isEditableTarget(event.target)) return;
     if (event.key === ' ' && editor.isAnimated && !(event.target instanceof HTMLButtonElement)) {
       editor.togglePlay();
       event.preventDefault();
@@ -122,7 +150,7 @@
   }
 
   function onPaste(event: ClipboardEvent) {
-    if (exportOpen || aboutOpen || isEditableTarget(event.target)) return;
+    if (exportOpen || aboutOpen || aiSettingsOpen || isEditableTarget(event.target)) return;
     const file = imageFileFrom(event.clipboardData);
     if (!file) return;
     event.preventDefault();
@@ -172,10 +200,10 @@
 />
 
 <div class="grid h-dvh grid-rows-[auto_minmax(0,1fr)] overflow-x-hidden">
-  <TopBar onexport={() => (exportOpen = true)} onabout={() => (aboutOpen = true)} />
+  <TopBar onexport={() => (exportOpen = true)} onabout={() => (aboutOpen = true)} onaisettings={() => (aiSettingsOpen = true)} />
   {#if editor.doc}
     {#if EditorWorkspace}
-      <EditorWorkspace {dragging} bind:exportOpen {aboutOpen} />
+      <EditorWorkspace {dragging} bind:exportOpen aboutOpen={aboutOpen || aiSettingsOpen} onopensettings={() => (aiSettingsOpen = true)} />
     {:else}
       <main class="grid min-h-0 min-w-0 place-items-center">
         <span class="size-7 animate-spin rounded-full border-2 border-separator border-t-ink" aria-hidden="true"></span>
@@ -183,15 +211,18 @@
     {/if}
   {:else}
     <main class="min-h-0 min-w-0 overflow-y-auto">
-      <EmptyState {dragging} />
+      <EmptyState {dragging} onopensettings={() => (aiSettingsOpen = true)} />
     </main>
     {#if EditorWorkspace && editor.pendingGifBudget}
-      <EditorWorkspace {dragging} bind:exportOpen {aboutOpen} />
+      <EditorWorkspace {dragging} bind:exportOpen aboutOpen={aboutOpen || aiSettingsOpen} onopensettings={() => (aiSettingsOpen = true)} />
     {/if}
   {/if}
 </div>
 
 {#if AboutDialog}
   <AboutDialog bind:open={aboutOpen} />
+{/if}
+{#if AiSettingsDialog}
+  <AiSettingsDialog bind:open={aiSettingsOpen} />
 {/if}
 <Toasts />

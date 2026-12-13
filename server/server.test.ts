@@ -1,0 +1,204 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parseCaptionSuggestions, resolveImageProtocol } from './ai.js';
+import { createMemeServer } from './app.js';
+import { loadConfig } from './config.js';
+import { isPrivateIp, UnsafeUrlError, validateExternalUrl } from './ssrf.js';
+
+describe('SSRF guard', () => {
+  it('blocks private, loopback, metadata, and non-HTTPS URLs', async () => {
+    expect(isPrivateIp('127.0.0.1')).toBe(true);
+    expect(isPrivateIp('10.0.0.5')).toBe(true);
+    expect(isPrivateIp('169.254.169.254')).toBe(true);
+    expect(isPrivateIp('172.16.5.1')).toBe(true);
+    expect(isPrivateIp('192.168.1.1')).toBe(true);
+    expect(isPrivateIp('::1')).toBe(true);
+    expect(isPrivateIp('::ffff:127.0.0.1')).toBe(true);
+    expect(isPrivateIp('8.8.8.8')).toBe(false);
+
+    await expect(validateExternalUrl('http://api.openai.com/v1')).rejects.toThrow(UnsafeUrlError);
+    await expect(validateExternalUrl('https://localhost/v1')).rejects.toThrow(UnsafeUrlError);
+    await expect(validateExternalUrl('https://169.254.169.254/latest')).rejects.toThrow(UnsafeUrlError);
+    await expect(
+      validateExternalUrl('https://evil.example/v1', {
+        lookupFn: async () => [{ address: '127.0.0.1' }],
+      }),
+    ).rejects.toThrow(UnsafeUrlError);
+
+    const ok = await validateExternalUrl('https://api.openai.com/v1', {
+      lookupFn: async () => [{ address: '104.18.7.192' }],
+    });
+    expect(ok.hostname).toBe('api.openai.com');
+  });
+});
+
+describe('AI parsers & protocol detection', () => {
+  it('extracts JSON caption suggestions even inside fenced markdown', () => {
+    const raw = '```json\n{"suggestions":[{"layout":"top-bottom","top":"周一早上","bottom":"灵魂已离线","tag":"职场"},{"layout":"top-caption","top":"我以为五分钟能改完的 bug","bottom":"","tag":"吐槽"}]}\n```';
+    const list = parseCaptionSuggestions(raw);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toEqual({ layout: 'top-bottom', top: '周一早上', bottom: '灵魂已离线', tag: '职场' });
+    expect(list[1]).toEqual({ layout: 'top-caption', top: '我以为五分钟能改完的 bug', bottom: '', tag: '吐槽' });
+  });
+
+  it('auto-detects chat image protocol for OpenRouter and images protocol for OpenAI', () => {
+    expect(
+      resolveImageProtocol({ baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', model: 'google/gemini-2.5-flash-image' }),
+    ).toBe('chat');
+    expect(
+      resolveImageProtocol({ baseUrl: 'https://api.openai.com/v1', apiKey: 'k', model: 'gpt-image-1' }),
+    ).toBe('images');
+    expect(
+      resolveImageProtocol({ baseUrl: 'https://api.siliconflow.cn/v1', apiKey: 'k', model: 'black-forest-labs/FLUX.1-schnell' }),
+    ).toBe('images');
+  });
+});
+
+describe('meme4u HTTP server', () => {
+  let tmpDir: string;
+  let baseUrl: string;
+  let server: ReturnType<typeof createMemeServer>;
+  const fakePngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+  beforeAll(async () => {
+    tmpDir = await mkdtemp(path.join(os.tmpdir(), 'meme4u-srv-'));
+    await writeFile(path.join(tmpDir, 'index.html'), '<!doctype html><html><head><title>meme4u</title></head><body>ok</body></html>');
+    await writeFile(path.join(tmpDir, 'og-image.png'), Buffer.from(fakePngB64, 'base64'));
+
+    const config = loadConfig({
+      STATIC_DIR: tmpDir,
+      AI_BASE_URL: 'https://mock-ai.example/v1',
+      AI_API_KEY: 'sk-site-test',
+      AI_VISION_MODEL: 'gpt-4o-mini',
+      AI_IMAGE_MODEL: 'gpt-image-1',
+      AI_CAPTION_DAILY_LIMIT: '2',
+      AI_IMAGE_DAILY_LIMIT: '1',
+      AI_RATE_LIMIT_PER_MIN: '10',
+    });
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/chat/completions')) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    imagePrompt: 'a sleepy office cat staring at a laptop, no text',
+                    suggestions: [
+                      { layout: 'top-bottom', top: '周一早九', bottom: '精神离职', tag: '职场' },
+                      { layout: 'top-caption', top: '刚坐下就想下班', bottom: '', tag: '共鸣' },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/images/generations')) {
+        return new Response(JSON.stringify({ data: [{ b64_json: fakePngB64 }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+
+    server = createMemeServer({
+      config,
+      aiDeps: {
+        fetchFn: mockFetch,
+        urlOptions: { lookupFn: async () => [{ address: '1.1.1.1' }] },
+      },
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as AddressInfo;
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('serves /healthz, static HTML, and AI status without leaking keys', async () => {
+    const hz = await fetch(`${baseUrl}/healthz`);
+    expect(hz.status).toBe(200);
+    expect(await hz.text()).toBe('ok');
+
+    const html = await fetch(`${baseUrl}/`);
+    expect(html.status).toBe(200);
+    expect(html.headers.get('cache-control')).toContain('stale-while-revalidate');
+
+    const statusRes = await fetch(`${baseUrl}/api/ai/status`);
+    expect(statusRes.status).toBe(200);
+    const status = (await statusRes.json()) as Record<string, unknown>;
+    expect(status.captionEnabled).toBe(true);
+    expect(status.imageEnabled).toBe(true);
+    expect(JSON.stringify(status)).not.toContain('sk-site-test');
+  });
+
+  it('enforces daily quota for site free tier while allowing BYOK after quota exhaustion', async () => {
+    const imgUrl = `data:image/png;base64,${fakePngB64}`;
+    const headers = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.10' };
+
+    const r1 = await fetch(`${baseUrl}/api/ai/caption`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ imageDataUrl: imgUrl, locale: 'zh', style: 'work' }),
+    });
+    expect(r1.status).toBe(200);
+    const j1 = (await r1.json()) as { suggestions: unknown[]; remainingDaily: number };
+    expect(j1.suggestions).toHaveLength(2);
+    expect(j1.remainingDaily).toBe(1);
+
+    const r2 = await fetch(`${baseUrl}/api/ai/caption`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ imageDataUrl: imgUrl, locale: 'zh', style: 'work' }),
+    });
+    expect(r2.status).toBe(200);
+
+    // 3rd site-tier request hits daily quota (limit = 2)
+    const r3 = await fetch(`${baseUrl}/api/ai/caption`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ imageDataUrl: imgUrl, locale: 'zh', style: 'work' }),
+    });
+    expect(r3.status).toBe(429);
+
+    // Same IP with BYOK succeeds without consuming site quota
+    const rByok = await fetch(`${baseUrl}/api/ai/caption`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        imageDataUrl: imgUrl,
+        locale: 'zh',
+        style: 'work',
+        byok: { baseUrl: 'https://user-ai.example/v1', apiKey: 'sk-user-key', model: 'gpt-4o-mini' },
+      }),
+    });
+    expect(rByok.status).toBe(200);
+    const jByok = (await rByok.json()) as { mode: string };
+    expect(jByok.mode).toBe('byok');
+  });
+
+  it('generates meme image + captions from prompt', async () => {
+    const res = await fetch(`${baseUrl}/api/ai/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.20' },
+      body: JSON.stringify({ prompt: '周一早上的打工人小猫', locale: 'zh', style: 'work' }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { imageDataUrl: string; suggestions: unknown[] };
+    expect(data.imageDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(data.suggestions.length).toBeGreaterThan(0);
+  });
+});

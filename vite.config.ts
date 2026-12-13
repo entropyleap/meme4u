@@ -168,8 +168,11 @@ export default defineConfig(({ command }) => ({
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
     },
+    proxy: {
+      '/api': process.env.MEME4U_API_URL ?? 'http://127.0.0.1:8789',
+    },
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/**/*.test.ts'],
   },
 }));

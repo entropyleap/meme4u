@@ -3,7 +3,10 @@
   import { editor } from '../lib/editor.svelte';
   import { modKey, t, type MessageKey } from '../lib/i18n.svelte';
   import { pickImageFile } from '../lib/io/pick';
+  import AiMemePanel from './AiMemePanel.svelte';
   import StickerTray from './StickerTray.svelte';
+
+  let { onopensettings }: { onopensettings: () => void } = $props();
 
   async function addImage() {
     const file = await pickImageFile();
@@ -20,7 +23,9 @@
   ];
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-4 p-3.5">
+<div class="flex min-h-0 flex-col gap-4 p-3.5">
+  <AiMemePanel {onopensettings} />
+
   <section aria-labelledby="add-heading" class="shrink-0">
     <h2 id="add-heading" class="panel-heading mb-2.5">{t('add.heading')}</h2>
     <div class="grid grid-cols-2 gap-1.5">

@@ -3,9 +3,9 @@
 > 本文档是项目的开发基座：所有已确定的产品决策、架构与开发路径以本文档为准。
 > 修改决策时，先改本文档，并在末尾“决策记录”中登记。
 
-- 版本：v0.1
-- 日期：2026-12-10
-- 状态：V1 已上线（`https://tools.37degsi.com/meme4u/`）
+- 版本：v0.2（V2 AI 加持）
+- 日期：2026-12-13
+- 状态：V1 已上线，V2 AI 功能开发中（`https://tools.37degsi.com/meme4u/`）
 
 ## 1. 产品定义
 
@@ -207,4 +207,5 @@ src/
 | 2026-12-10 | 个人贴纸最长边 1024px，不降到 512px | 大图上放大贴纸时 512px 会模糊；IndexedDB 容量充裕 |
 | 2026-12-10 | 依赖版本写死，TypeScript 用 6.x | 与 Xgrab 前端一致；svelte-check 搭配 TS 6 使用 |
 | 2026-12-11 | GIF 编码采用多帧采样全局调色板 + 逐帧背压流式写入 | 采样至多 10 帧生成全局调色板避免逐帧闪烁且减小体积；透明 GIF 用 `rgba4444` + `oneBitAlpha` + `dispose: 2`；主线程逐帧让出与 Worker ack 背压避免卡顿与 OOM |
-| 2026-12-11 | 与同域兄弟工具 Xgrab 共享主题/语言偏好、顶栏切换入口及同源 IndexedDB 媒体交接 | 保持 meme4u 纯静态零后端与荧光黄主按钮特色，与 Xgrab 统一浅/深背景色阶、圆角规范与 56px 顶栏设计；读写共享 `tools37-theme` / `tools37-locale`（兼容旧键）；收到 `?from=xgrab` 时从同源 IndexedDB（`tools37-handoff`）取出图片或 GIF 并立即清空，零外联请求、不放宽 CSP |
+| 2026-12-11 | 与同域兄弟工具 Xgrab 共享主题/语言偏好、顶栏切换入口及同源 IndexedDB 媒体交接 | 保持 meme4u 荧光黄主按钮特色，与 Xgrab 统一浅/深背景色阶、2px 圆角规范与 56px 顶栏设计；读写共享 `tools37-theme` / `tools37-locale`（兼容旧键）；收到 `?from=xgrab` 时从同源 IndexedDB（`tools37-handoff`）取出图片或 GIF 并立即清空，零外联请求、不放宽 CSP |
+| 2026-12-13 | V2 引入可选 AI 加持（看图写梗 + 一句话生图成梗）与零依赖 Node 24 轻量后端代理（混合免费额度 + BYOK） | 创始人决策：手动编辑仍 100% 本地完成不上传；仅当用户主动点击 AI 功能时，通过同源 `/api/ai/*` 调用 OpenAI 兼容接口（支持 OpenRouter / 硅基流动 / 通义千问 / OpenAI 等，生图兼容 `/images/generations` 与 `/chat/completions` 图像模态）。后端用 Node 24 原生 `node:http` + `fetch` 实现，零新增 npm 依赖；默认额度配单 IP 速率/每日限额、全站每日总熔断上限、并发信号量与可选 Turnstile 防刷；BYOK Key 仅存浏览器 `localStorage`，经后端 SSRF 防护（HTTPS + 禁私网/回环 IP + 禁日志）透传，解决浏览器 CORS 且不放宽前端 CSP |

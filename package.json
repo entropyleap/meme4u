@@ -10,9 +10,12 @@
   },
   "scripts": {
     "dev": "vite dev --port 5175",
-    "build": "vite build",
+    "dev:server": "node --experimental-strip-types server/index.ts",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "build:web": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
     "preview": "vite preview --port 5175",
-    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {

@@ -106,6 +106,8 @@ class Editor {
   #history = new History<HistoryEntry>();
   #gestureBefore: HistoryEntry | null = null;
   #gestureChanged = false;
+  #aiLayerIds: string[] = [];
+  #aiAddedTopPad = false;
 
   image = (assetId: string, frame = this.frameIndex): ImageBitmap | undefined => {
     if (this.#gifAssetId && assetId === this.#gifAssetId && this.gifFrames.length > 0) {
@@ -194,6 +196,8 @@ class Editor {
       }
     }
     if (!keepGif) this.#clearGif();
+    this.#aiLayerIds = [];
+    this.#aiAddedTopPad = false;
     this.doc = doc;
     this.selectedId = null;
     this.dirty = false;
@@ -328,6 +332,8 @@ class Editor {
     for (const asset of this.#assets.values()) asset.bitmap.close();
     this.#assets.clear();
     this.#clearGif();
+    this.#aiLayerIds = [];
+    this.#aiAddedTopPad = false;
     this.pendingGifBudget = null;
     this.doc = null;
     this.selectedId = null;
@@ -464,6 +470,85 @@ class Editor {
     });
     this.selectedId = layer.id;
     this.flash(layer.id);
+  }
+
+  async applyAiCaption(suggestion: { layout: 'top-bottom' | 'top-caption'; top: string; bottom: string }): Promise<void> {
+    if (!this.doc) return;
+    const isZh = /[^\x00-\x7f]/.test(`${suggestion.top}${suggestion.bottom}`);
+    const font: FontId = suggestion.layout === 'top-caption' ? 'noto-black' : isZh ? 'noto-black' : 'anton';
+    const uppercase = suggestion.layout === 'top-bottom' && font === 'anton';
+
+    await ensureFonts([
+      { font, text: `${suggestion.top} ${suggestion.bottom}`, uppercase },
+    ]);
+    const doc = this.doc;
+    if (!doc) return;
+
+    const { width: w, height: h } = doc.background;
+    const prevAiIds = new Set(this.#aiLayerIds);
+
+    if (suggestion.layout === 'top-caption') {
+      const text = suggestion.top || suggestion.bottom;
+      const bar = doc.padding.top || Math.round(Math.max(h * 0.24, 90));
+      const addedPad = doc.padding.top === 0;
+      const layer = textLayer({
+        x: w / 2,
+        y: bar / 2,
+        width: Math.round(w * 0.9),
+        fontSize: Math.round(bar * 0.34),
+        text,
+        font: 'noto-black',
+        uppercase: false,
+        fill: '#000000',
+        strokeWidth: 0,
+      });
+      layer.fontSize = fitFontSize(layer, bar * 0.34);
+      this.change((d) => {
+        d.layers = d.layers.filter((l) => !prevAiIds.has(l.id));
+        if (d.padding.top === 0) this.#applyPadding(d, { top: bar, color: '#ffffff' });
+        d.layers.push(layer);
+      });
+      this.#aiLayerIds = [layer.id];
+      if (addedPad) this.#aiAddedTopPad = true;
+      this.selectedId = layer.id;
+      this.flash(layer.id);
+      return;
+    }
+
+    // Classic top + bottom meme captions
+    const collapseTopPad = this.#aiAddedTopPad && doc.padding.top > 0;
+    const padTop = collapseTopPad ? 0 : doc.padding.top;
+    const parts = [suggestion.top, suggestion.bottom].filter((s) => s.trim().length > 0);
+    if (!parts.length) return;
+
+    const make = (text: string) =>
+      textLayer({
+        x: w / 2,
+        y: 0,
+        width: Math.round(w * 0.92),
+        fontSize: Math.round(w * 0.11),
+        text,
+        font,
+        uppercase,
+      });
+    const layers = parts.map(make);
+    const size = Math.min(...layers.map((layer) => fitFontSize(layer, Math.min(w * 0.11, h * 0.15))));
+    const inset = size * 0.65 + h * 0.03;
+    layers.forEach((layer, i) => {
+      layer.fontSize = size;
+      layer.strokeWidth = Math.max(1, Math.round(size * 0.08));
+      layer.y = i === 0 ? padTop + inset : padTop + h - inset;
+    });
+
+    this.change((d) => {
+      d.layers = d.layers.filter((l) => !prevAiIds.has(l.id));
+      if (collapseTopPad) this.#applyPadding(d, { top: 0 });
+      d.layers.push(...layers);
+    });
+    this.#aiLayerIds = layers.map((l) => l.id);
+    this.#aiAddedTopPad = false;
+    this.selectedId = layers[0]?.id ?? null;
+    for (const layer of layers) this.flash(layer.id);
   }
 
   #applyPadding(doc: MemeDoc, patch: Partial<Padding>): void {

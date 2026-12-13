@@ -2,7 +2,7 @@
 
 - 设计基座：`docs/DESIGN.md`。所有开发以它为准；改动决策先更新该文档，并登记到“决策记录”。
 - 当前进度：`docs/TODO.md` 顶部【当前焦点】是唯一事实来源；阶段定义见 `docs/DESIGN.md` 第 8 节。
-- 技术栈：纯前端静态站，无后端；TypeScript strict + Svelte 5 Runes（`compilerOptions.runes: true`）+ Vite + Tailwind CSS v4 + `@lucide/svelte`；部署为静态文件。
+- 技术栈：TypeScript strict + Svelte 5 Runes（`compilerOptions.runes: true`）+ Vite + Tailwind CSS v4 + `@lucide/svelte` + Node 24 原生轻量代理（`server/`，零新增 npm 依赖，托管静态产物与 `/api/ai/*`）。
 - 创始人通过 AI 编写代码，属于编程初学者：解释改动时用直白的语言，避免一次引入过多概念。
 
 ## 命令
@@ -20,7 +20,7 @@
 ## 硬性规则
 
 - 密钥与部署安全以 `../meta/security-baseline.md` 与本项目 `docs/DESIGN.md` 第 4 节为准；含 IP/SSH 路径的运维手册（`docs/OPS.md`）不入库；同步命令写死绝对源路径，禁止 `./` 配 `--delete`
-- 保持纯静态：不新增后端、不新增接收用户文件的接口、不引入会把图片或页面内容发往第三方的脚本（含分析脚本）；图片只在浏览器本地处理
+- 手动编辑零上传、AI 可选按需调用：常规本地做图不上传任何图片；仅在用户主动触发 AI 写梗/生图时请求同源 `/api/ai/*`，服务器不落盘、不打印用户图片与任何 API Key；所有密钥遵守 `../meta/security-baseline.md` 三不进原则（仅启动时 `env_file` 注入）
 - 只写 Svelte 5 Runes：禁止 `export let`、`$:`、`on:` 指令、`<slot>`、`createEventDispatcher`、为本地 UI 状态建 store
 - 所有静态资源同源：字体、emoji 等不走第三方 CDN；CSP 由 `vite.config.ts` 构建时生成，新增资源类型先改 CSP 并登记决策
 - 预览与导出共用 `src/lib/render/render.ts` 的 `drawScene`，不要另写一套导出绘制
