@@ -13,7 +13,7 @@ import {
 import { isSiteCaptionEnabled, isSiteImageEnabled, type ImageProtocol, type ServerConfig } from './config.js';
 import { rejectCrossSitePost } from './origin.js';
 import { FixedWindowLimiter, msUntilNextUtcDay, Semaphore, SemaphoreFullError, utcDayKey } from './limits.js';
-import { isByokHostAllowed } from './byok-hosts.js';
+import { classifyByokHost } from './byok-hosts.js';
 import { UnsafeUrlError } from './ssrf.js';
 import { createStaticHandler, setCommonSecurityHeaders } from './static.js';
 
@@ -102,38 +102,45 @@ function parseProtocol(raw: unknown): ImageProtocol | undefined {
   return undefined;
 }
 
-function assertByokHost(baseUrl: string, extraHosts: readonly string[]): void {
-  if (!isByokHostAllowed(baseUrl, extraHosts)) {
-    throw new RequestError(400, 'BYOK_HOST_NOT_ALLOWED', 'This API provider is not supported for custom keys');
+/** Returns true when the host is a custom one that needs a Turnstile check; throws for hosts that are never allowed. */
+function byokHostNeedsHumanCheck(baseUrl: string, extraHosts: readonly string[]): boolean {
+  const kind = classifyByokHost(baseUrl, extraHosts);
+  if (kind === 'invalid') {
+    throw new RequestError(400, 'BYOK_HOST_NOT_ALLOWED', 'The API Base URL must be a public HTTPS address on port 443');
   }
+  return kind === 'custom';
 }
 
-function resolveByokCaptionEndpoint(raw: unknown, extraHosts: readonly string[]): UpstreamEndpoint | null {
+function resolveByokCaptionEndpoint(raw: unknown, extraHosts: readonly string[]): { endpoint: UpstreamEndpoint; customHost: boolean } | null {
   if (!raw || typeof raw !== 'object') return null;
   const b = raw as ByokPayload;
   const apiKey = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
   if (!apiKey) return null;
   const baseUrl = typeof b.baseUrl === 'string' && b.baseUrl.trim() ? b.baseUrl.trim() : 'https://api.openai.com/v1';
   const model = typeof b.model === 'string' && b.model.trim() ? b.model.trim() : 'gpt-4o-mini';
-  assertByokHost(baseUrl, extraHosts);
-  return { baseUrl, apiKey, model };
+  const customHost = byokHostNeedsHumanCheck(baseUrl, extraHosts);
+  return { endpoint: { baseUrl, apiKey, model }, customHost };
 }
 
-function resolveByokImageEndpoint(raw: unknown, extraHosts: readonly string[]): { text: UpstreamEndpoint | null; image: UpstreamEndpoint | null } {
-  if (!raw || typeof raw !== 'object') return { text: null, image: null };
+function resolveByokImageEndpoint(
+  raw: unknown,
+  extraHosts: readonly string[],
+): { text: UpstreamEndpoint | null; image: UpstreamEndpoint | null; customHost: boolean } {
+  if (!raw || typeof raw !== 'object') return { text: null, image: null, customHost: false };
   const b = raw as ByokPayload;
   const mainKey = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
   const imgKey = (typeof b.imageApiKey === 'string' ? b.imageApiKey.trim() : '') || mainKey;
-  if (!imgKey) return { text: null, image: null };
+  if (!imgKey) return { text: null, image: null, customHost: false };
   const mainBase = typeof b.baseUrl === 'string' && b.baseUrl.trim() ? b.baseUrl.trim() : 'https://api.openai.com/v1';
   const imgBase = (typeof b.imageBaseUrl === 'string' && b.imageBaseUrl.trim() ? b.imageBaseUrl.trim() : '') || mainBase;
-  assertByokHost(imgBase, extraHosts);
-  if (mainKey) assertByokHost(mainBase, extraHosts);
+  const imgCustom = byokHostNeedsHumanCheck(imgBase, extraHosts);
+  const textCustom = mainKey ? byokHostNeedsHumanCheck(mainBase, extraHosts) : false;
   const imgModel = typeof b.imageModel === 'string' && b.imageModel.trim() ? b.imageModel.trim() : 'gpt-image-1';
   const textModel = typeof b.model === 'string' && b.model.trim() ? b.model.trim() : 'gpt-4o-mini';
   return {
     text: mainKey ? { baseUrl: mainBase, apiKey: mainKey, model: textModel } : null,
     image: { baseUrl: imgBase, apiKey: imgKey, model: imgModel, protocol: parseProtocol(b.imageProtocol) },
+    customHost: imgCustom || textCustom,
   };
 }
 
@@ -266,6 +273,14 @@ export function createMemeServer({ config, aiDeps = {} }: CreateServerOptions): 
     }
   }
 
+  /** A custom BYOK host is only called for a verified human; without Turnstile configured it is refused outright. */
+  async function verifyCustomHostTurnstile(ip: string, token: unknown): Promise<void> {
+    if (!turnstileEnabled) {
+      throw new RequestError(400, 'BYOK_HOST_NOT_ALLOWED', 'Custom API hosts need human verification, which is not enabled on this server');
+    }
+    await verifySiteTurnstile(ip, token);
+  }
+
   async function handleCaption(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const ip = resolveClientIp(req, config.trustedIpHeader);
     let undoKeys: string[] = [];
@@ -280,13 +295,15 @@ export function createMemeServer({ config, aiDeps = {} }: CreateServerOptions): 
       const style = parseStyle(body.style);
       const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
 
-      const byokEndpoint = resolveByokCaptionEndpoint(body.byok, config.byokExtraHosts);
+      const byokResolved = resolveByokCaptionEndpoint(body.byok, config.byokExtraHosts);
+      const byokEndpoint = byokResolved?.endpoint ?? null;
       const isByok = Boolean(byokEndpoint);
       if (!isByok && !isSiteCaptionEnabled(config)) {
         throw new RequestError(503, 'AI_NOT_CONFIGURED', 'Free AI caption service is not configured yet. Add your own API key in AI Settings.');
       }
 
       if (!isByok) await verifySiteTurnstile(ip, body.turnstileToken);
+      else if (byokResolved?.customHost) await verifyCustomHostTurnstile(ip, body.turnstileToken);
 
       const quota = checkAndConsumeQuotas(ip, 'caption', isByok);
       undoKeys = quota.undoKeys;
@@ -332,6 +349,7 @@ export function createMemeServer({ config, aiDeps = {} }: CreateServerOptions): 
       }
 
       if (!isByok) await verifySiteTurnstile(ip, body.turnstileToken);
+      else if (byok.customHost) await verifyCustomHostTurnstile(ip, body.turnstileToken);
 
       const quota = checkAndConsumeQuotas(ip, 'image', isByok);
       undoKeys = quota.undoKeys;

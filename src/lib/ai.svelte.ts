@@ -1,3 +1,4 @@
+import { humanCheckRequirement, type HumanCheckRequirement } from './human-check';
 import type { MemeDoc } from './model/types';
 
 export type MemeStyle = 'auto' | 'roast' | 'work' | 'absurd' | 'classic';
@@ -87,6 +88,7 @@ export const AI_PRESETS: readonly ProviderPreset[] = [
   },
 ];
 
+const HUMAN_CHECK_TIMEOUT_MS = 45_000;
 const BYOK_STORAGE_KEY = 'meme4u-ai-byok';
 
 const DEFAULT_BYOK: ByokConfig = {
@@ -202,13 +204,33 @@ class AiStore {
 
   #statusPromise: Promise<AiStatus | null> | null = null;
 
+  /** Single-use Cloudflare Turnstile token, set by the HumanCheck widget. */
+  humanToken = $state<string | null>(null);
+  /** Bumped whenever a token was consumed so the widget renders a fresh challenge. */
+  humanResetCount = $state(0);
+  #humanWaiters: Array<(ok: boolean) => void> = [];
+
+  humanCheck: HumanCheckRequirement = $derived(
+    humanCheckRequirement({
+      byokEnabled: this.byok.enabled,
+      baseUrl: this.byok.baseUrl,
+      apiKey: this.byok.apiKey,
+      imageBaseUrl: this.byok.imageBaseUrl,
+      imageApiKey: this.byok.imageApiKey,
+      siteKey: this.status?.turnstileSiteKey ?? null,
+    }),
+  );
+
+  /** A custom API host is configured but this server cannot verify humans, so it would refuse the request. */
+  customHostBlocked = $derived(this.byok.enabled && this.humanCheck === 'unavailable');
+
   hasCustomKey = $derived(this.byok.enabled && Boolean(this.byok.apiKey.trim() || this.byok.imageApiKey.trim()));
   canCaption = $derived(
-    (this.byok.enabled && Boolean(this.byok.apiKey.trim())) || Boolean(this.status?.captionEnabled),
+    !this.customHostBlocked && ((this.byok.enabled && Boolean(this.byok.apiKey.trim())) || Boolean(this.status?.captionEnabled)),
   );
   canGenerate = $derived(
-    (this.byok.enabled && Boolean(this.byok.imageApiKey.trim() || this.byok.apiKey.trim())) ||
-      Boolean(this.status?.imageEnabled),
+    !this.customHostBlocked &&
+      ((this.byok.enabled && Boolean(this.byok.imageApiKey.trim() || this.byok.apiKey.trim())) || Boolean(this.status?.imageEnabled)),
   );
 
   saveByok(next: ByokConfig): void {
@@ -250,6 +272,48 @@ class AiStore {
     };
   }
 
+  setHumanToken(token: string | null): void {
+    this.humanToken = token;
+    if (token) this.#settleHumanWaiters(true);
+  }
+
+  failHumanCheck(): void {
+    this.humanToken = null;
+    this.#settleHumanWaiters(false);
+  }
+
+  #settleHumanWaiters(ok: boolean): void {
+    const waiters = this.#humanWaiters;
+    this.#humanWaiters = [];
+    for (const settle of waiters) settle(ok);
+  }
+
+  /** Returns a Turnstile token when the request needs one (waiting for the widget), or undefined when it does not. */
+  async #takeHumanToken(): Promise<string | undefined> {
+    await this.ensureStatus();
+    const need = this.humanCheck;
+    if (need === 'none') return undefined;
+    if (need === 'unavailable') {
+      throw new AiClientError('HUMAN_CHECK_UNAVAILABLE', 400, 'Custom API hosts need human verification');
+    }
+    if (!this.humanToken) {
+      const ok = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => settle(false), HUMAN_CHECK_TIMEOUT_MS);
+        const settle = (value: boolean) => {
+          clearTimeout(timer);
+          this.#humanWaiters = this.#humanWaiters.filter((w) => w !== settle);
+          resolve(value);
+        };
+        this.#humanWaiters.push(settle);
+      });
+      if (!ok || !this.humanToken) throw new AiClientError('HUMAN_CHECK_FAILED', 403, 'Human verification failed');
+    }
+    const token = this.humanToken;
+    this.humanToken = null;
+    this.humanResetCount += 1;
+    return token ?? undefined;
+  }
+
   async ensureStatus(): Promise<AiStatus | null> {
     if (this.statusLoaded) return this.status;
     if (!this.#statusPromise) {
@@ -276,6 +340,7 @@ class AiStore {
   }): Promise<MemeCaptionSuggestion[]> {
     this.busyCaption = true;
     try {
+      const turnstileToken = await this.#takeHumanToken();
       const res = await fetch('./api/ai/caption', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -285,6 +350,7 @@ class AiStore {
           style: input.style,
           topic: input.topic ?? '',
           byok: this.#byokPayload(),
+          turnstileToken,
         }),
       });
       const data = (await res.json().catch(() => null)) as
@@ -316,6 +382,7 @@ class AiStore {
   }): Promise<{ file: File; suggestions: MemeCaptionSuggestion[] }> {
     this.busyGenerate = true;
     try {
+      const turnstileToken = await this.#takeHumanToken();
       const res = await fetch('./api/ai/generate', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -324,6 +391,7 @@ class AiStore {
           locale: input.locale,
           style: input.style,
           byok: this.#byokPayload(),
+          turnstileToken,
         }),
       });
       const data = (await res.json().catch(() => null)) as
