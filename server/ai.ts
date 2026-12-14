@@ -1,5 +1,6 @@
 import type { ImageProtocol } from './config.js';
-import { validateExternalUrl, type ValidateUrlOptions } from './ssrf.js';
+import { createSafeFetch, safeFetch, type ResolveFn } from './safe-fetch.js';
+import { UnsafeUrlError, validateExternalUrl, type ValidateUrlOptions } from './ssrf.js';
 
 export type MemeStyle = 'auto' | 'roast' | 'work' | 'absurd' | 'classic';
 export type MemeLocale = 'zh' | 'en';
@@ -22,6 +23,8 @@ export interface UpstreamEndpoint {
 export interface AiRequestDeps {
   fetchFn?: typeof fetch;
   urlOptions?: ValidateUrlOptions;
+  /** Overrides DNS resolution done at connect time by the default outbound fetch (tests only). */
+  connectResolver?: ResolveFn;
 }
 
 export class AiUpstreamError extends Error {
@@ -58,6 +61,11 @@ const STYLE_INSTRUCTIONS: Record<MemeStyle, { zh: string; en: string }> = {
     en: 'classic Impact-style two-line meme format (short, punchy, setup top / punchline bottom)',
   },
 };
+
+function outboundFetch(deps: AiRequestDeps): typeof fetch {
+  if (deps.fetchFn) return deps.fetchFn;
+  return deps.connectResolver ? createSafeFetch(deps.connectResolver) : safeFetch;
+}
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '');
@@ -185,7 +193,7 @@ async function callChatCompletions(
 ): Promise<unknown> {
   const url = joinApiPath(endpoint.baseUrl, '/chat/completions');
   await validateExternalUrl(url, deps.urlOptions);
-  const fetchFn = deps.fetchFn ?? fetch;
+  const fetchFn = outboundFetch(deps);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -210,7 +218,7 @@ async function callChatCompletions(
     }
     return payload;
   } catch (err) {
-    if (err instanceof AiUpstreamError) throw err;
+    if (err instanceof AiUpstreamError || err instanceof UnsafeUrlError) throw err;
     if (err instanceof Error && err.name === 'AbortError') {
       throw new AiUpstreamError(504, 'UPSTREAM_TIMEOUT', 'AI model timed out, please retry');
     }
@@ -473,7 +481,7 @@ async function normalizeImageToDataUrl(rawUrlOrData: string, deps: AiRequestDeps
     return rawUrlOrData;
   }
   await validateExternalUrl(rawUrlOrData, deps.urlOptions);
-  const fetchFn = deps.fetchFn ?? fetch;
+  const fetchFn = outboundFetch(deps);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
@@ -538,7 +546,7 @@ export async function generateMemeImage(
   // Standard OpenAI-compatible & SiliconFlow POST /images/generations
   const url = joinApiPath(endpoint.baseUrl, '/images/generations');
   await validateExternalUrl(url, deps.urlOptions);
-  const fetchFn = deps.fetchFn ?? fetch;
+  const fetchFn = outboundFetch(deps);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 65_000);
   try {
@@ -596,7 +604,7 @@ export async function generateMemeImage(
     }
     throw new AiUpstreamError(502, 'IMAGE_MISSING', 'Image API returned neither b64_json nor url');
   } catch (err) {
-    if (err instanceof AiUpstreamError) throw err;
+    if (err instanceof AiUpstreamError || err instanceof UnsafeUrlError) throw err;
     if (err instanceof Error && err.name === 'AbortError') {
       throw new AiUpstreamError(504, 'UPSTREAM_TIMEOUT', 'Image generation timed out, please retry');
     }

@@ -4,9 +4,11 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseCaptionSuggestions, resolveImageProtocol } from './ai.js';
+import { readFileSync } from 'node:fs';
+import { generateMemeCaptions, generateMemeImage, parseCaptionSuggestions, resolveImageProtocol } from './ai.js';
 import { createMemeServer } from './app.js';
 import { loadConfig } from './config.js';
+import { createGuardedLookup, createSafeFetch } from './safe-fetch.js';
 import { isPrivateIp, UnsafeUrlError, validateExternalUrl } from './ssrf.js';
 
 describe('SSRF guard', () => {
@@ -381,5 +383,72 @@ describe('cross-site POST guard on /api/ai/*', () => {
     const allowed = await post({ 'content-type': 'application/json', origin: 'https://tools.example.com', host });
     expect(allowed.status).toBe(200);
     expect(upstreamCalls).toBe(before + 3);
+  });
+});
+
+describe('outbound fetch pins the connect-time address (DNS rebinding)', () => {
+  const publicThenPrivate = () => {
+    let calls = 0;
+    return async () => {
+      calls += 1;
+      return [{ address: calls === 1 ? '104.18.7.192' : '127.0.0.1', family: 4 }];
+    };
+  };
+
+  function lookupOnce(resolve: Parameters<typeof createGuardedLookup>[0], all = false) {
+    return new Promise<{ error: Error | null; address?: unknown }>((done) => {
+      createGuardedLookup(resolve)('rebind.example', { all }, (error, address) => done({ error, address }));
+    });
+  }
+
+  it('guarded lookup rejects private, mapped, NAT64 and mixed answers, and passes public ones', async () => {
+    for (const address of ['127.0.0.1', '169.254.169.254', '::1', '::ffff:7f00:1', '64:ff9b::7f00:1', '10.0.0.5']) {
+      const out = await lookupOnce(async () => [{ address }]);
+      expect(out.error).toBeInstanceOf(UnsafeUrlError);
+    }
+    const mixed = await lookupOnce(async () => [{ address: '104.18.7.192' }, { address: '127.0.0.1' }], true);
+    expect(mixed.error).toBeInstanceOf(UnsafeUrlError);
+    const empty = await lookupOnce(async () => []);
+    expect(empty.error).toBeInstanceOf(UnsafeUrlError);
+
+    const single = await lookupOnce(async () => [{ address: '104.18.7.192' }]);
+    expect(single.error).toBeNull();
+    expect(single.address).toBe('104.18.7.192');
+    const all = await lookupOnce(async () => [{ address: '2606:4700:4700::1111' }], true);
+    expect(all.error).toBeNull();
+    expect(all.address).toEqual([{ address: '2606:4700:4700::1111', family: 6 }]);
+  });
+
+  it('safeFetch refuses a hostname that is public at validation time but private at connect time', async () => {
+    const resolve = publicThenPrivate();
+    const validated = await validateExternalUrl('https://rebind.example/v1', { lookupFn: resolve });
+    expect(validated.hostname).toBe('rebind.example');
+    await expect(createSafeFetch(resolve)('https://rebind.example/v1/chat/completions')).rejects.toThrow(UnsafeUrlError);
+  });
+
+  it('safeFetch refuses non-HTTPS URLs and private IP literals without resolving', async () => {
+    const neverResolve = async () => {
+      throw new Error('should not resolve');
+    };
+    await expect(createSafeFetch(neverResolve)('http://api.openai.com/v1')).rejects.toThrow(UnsafeUrlError);
+    await expect(createSafeFetch(neverResolve)('https://[::ffff:7f00:1]/v1')).rejects.toThrow(UnsafeUrlError);
+    await expect(createSafeFetch(neverResolve)('https://127.0.0.1/v1')).rejects.toThrow(UnsafeUrlError);
+  });
+
+  it('every AI call site uses the guarded fetch by default', async () => {
+    const endpoint = { baseUrl: 'https://rebind.example/v1', apiKey: 'k', model: 'm', protocol: 'images' as const };
+    const deps = {
+      urlOptions: { lookupFn: async () => [{ address: '104.18.7.192' }] },
+      connectResolver: async () => [{ address: '127.0.0.1' }],
+    };
+    await expect(
+      generateMemeCaptions({ imageDataUrl: 'data:image/png;base64,AAAA', locale: 'en', style: 'auto' }, endpoint, deps),
+    ).rejects.toThrow(UnsafeUrlError);
+    await expect(generateMemeImage('a cat', endpoint, deps)).rejects.toThrow(UnsafeUrlError);
+  });
+
+  it('server/ai.ts has no bare fetch fallback left', () => {
+    const source = readFileSync(new URL('./ai.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/\?\? fetch\b/);
   });
 });
