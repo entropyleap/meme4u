@@ -11,6 +11,7 @@ import {
   type UpstreamEndpoint,
 } from './ai.js';
 import { isSiteCaptionEnabled, isSiteImageEnabled, type ImageProtocol, type ServerConfig } from './config.js';
+import { rejectCrossSitePost } from './origin.js';
 import { FixedWindowLimiter, msUntilNextUtcDay, Semaphore, SemaphoreFullError, utcDayKey } from './limits.js';
 import { UnsafeUrlError } from './ssrf.js';
 import { createStaticHandler, setCommonSecurityHeaders } from './static.js';
@@ -156,6 +157,14 @@ export function createMemeServer({ config, aiDeps = {} }: CreateServerOptions): 
       res.setHeader('Cache-Control', 'no-store');
       res.end('ok');
       return;
+    }
+
+    if (req.method === 'POST' && pathname.startsWith('/api/')) {
+      const rejection = rejectCrossSitePost(req.headers, config.allowedOrigins);
+      if (rejection) {
+        sendJson(res, rejection.status, { error: { code: rejection.code, message: rejection.message } });
+        return;
+      }
     }
 
     if (pathname === '/api/ai/status' && req.method === 'GET') {
