@@ -44,6 +44,12 @@
       if (err.code === 'VISION_NOT_SUPPORTED') {
         return { message: t('ai.error.visionUnsupported'), openSettings: true };
       }
+      if (err.code === 'HUMAN_CHECK_FAILED' || err.code === 'TURNSTILE_FAILED') {
+        return { message: t('ai.error.humanCheck'), openSettings: false };
+      }
+      if (err.code === 'HUMAN_CHECK_UNAVAILABLE' || err.code === 'BYOK_HOST_NOT_ALLOWED') {
+        return { message: t('ai.error.customHostUnavailable'), openSettings: true };
+      }
       if (err.status === 401) {
         return { message: t('ai.error.auth'), openSettings: true };
       }

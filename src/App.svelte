@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Component } from 'svelte';
   import EmptyState from './components/EmptyState.svelte';
+  import HumanCheck from './components/HumanCheck.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
   import { editor } from './lib/editor.svelte';
@@ -225,4 +226,5 @@
 {#if AiSettingsDialog}
   <AiSettingsDialog bind:open={aiSettingsOpen} />
 {/if}
+<HumanCheck />
 <Toasts />

@@ -189,6 +189,12 @@ src/
 | M3 GIF | 预算预检、Worker 解码与帧合成、播放与时间轴、分批渲染 + Worker 编码（透明、调色板、可取消）、导出弹窗（尺寸/帧率/颜色数） | 带透明、带局部帧的 GIF 导出后不花屏，总时长不变；编码时界面不卡 | 已完成 |
 | M4 打磨上线 | better-interface 整体评审、无障碍与对比度实测、浏览器多端截图验收、响应头与缓存策略、部署 | 线上可访问，无 CSP 报错，375px 无横向溢出 | 已完成 |
 
+### 5.6 BYOK 域名与人机验证
+- 预设服务商主机（DeepSeek / OpenRouter / SiliconFlow / OpenAI / DashScope）及 `BYOK_EXTRA_HOSTS` 里的主机可信，免验证。
+- 其他域名视为"自定义"：必须是 HTTPS、443 端口、无账号密码，且每次请求带通过校验的 Cloudflare Turnstile token，才会经 `safeFetch`（连接时拦截私网/保留地址）外呼。未配置 `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` 时，自定义域名一律 400 `BYOK_HOST_NOT_ALLOWED`，设置页给出提示。
+- 前端：`src/lib/human-check.ts` 的 `humanCheckRequirement` 判断是否需要验证（none / required / unavailable），`HumanCheck.svelte` 懒加载 Turnstile 脚本（`appearance: interaction-only`），token 一次性使用，请求前由 `ai.svelte.ts` 取走。站点密钥运行时由服务端注入，不用构建期变量。
+- 预设主机列表在服务端、前端各一份，`human-check.test.ts` 校验两者及 UI 预设一致。
+
 ## 决策记录
 
 | 日期 | 决策 | 理由（含为什么不用其他方案） |

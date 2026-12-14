@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { generateMemeCaptions, generateMemeImage, parseCaptionSuggestions, resolveImageProtocol } from './ai.js';
 import { createMemeServer } from './app.js';
-import { isByokHostAllowed, PRESET_BYOK_HOSTS } from './byok-hosts.js';
+import { classifyByokHost, PRESET_BYOK_HOSTS } from './byok-hosts.js';
 import { loadConfig } from './config.js';
 import { createGuardedLookup, createSafeFetch } from './safe-fetch.js';
 import { isPrivateIp, UnsafeUrlError, validateExternalUrl } from './ssrf.js';
@@ -482,7 +482,7 @@ describe('BYOK is not an open relay', () => {
     }
   }
 
-  it('refuses base URLs outside the preset providers without contacting them', async () => {
+  it('refuses custom or malformed base URLs without contacting them while human verification is unavailable', async () => {
     let calls = 0;
     const fetchFn: typeof fetch = async () => {
       calls += 1;
@@ -504,7 +504,7 @@ describe('BYOK is not an open relay', () => {
   it('accepts every preset host and operator-listed extra hosts', async () => {
     const fetchFn: typeof fetch = async () => new Response(okPayload, { status: 200, headers: { 'content-type': 'application/json' } });
     expect(PRESET_BYOK_HOSTS).toContain('api.deepseek.com');
-    expect(isByokHostAllowed('https://api.deepseek.com/v1')).toBe(true);
+    expect(classifyByokHost('https://api.deepseek.com/v1')).toBe('trusted');
     await withServer(fetchFn, { BYOK_EXTRA_HOSTS: ' Proxy.Example.com ' }, async (call) => {
       for (const baseUrl of [
         'https://openrouter.ai/api/v1',
@@ -536,6 +536,103 @@ describe('BYOK is not an open relay', () => {
       expect(caption.text).not.toContain('acct_123');
       const image = await call({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-x', imageProtocol: 'images' }, '/api/ai/generate');
       expect(image.text).not.toContain('acct_123');
+    });
+  });
+});
+
+describe('custom BYOK hosts require a Turnstile token', () => {
+  const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const okPayload = JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions: [{ layout: 'top-caption', top: 'ok', bottom: '', tag: 't' }] }) } }] });
+  const turnstileEnv = { TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'secret-key' };
+
+  async function withServer(
+    env: Record<string, string>,
+    run: (ctx: { call: (byok: Record<string, string>, extra?: Record<string, unknown>, path?: string) => Promise<{ status: number; text: string }>; upstream: () => number; verifications: () => number }) => Promise<void>,
+  ): Promise<void> {
+    let upstream = 0;
+    let verifications = 0;
+    const fetchFn: typeof fetch = async (input, init) => {
+      if (String(input).startsWith('https://challenges.cloudflare.com/')) {
+        verifications += 1;
+        const ok = String(init?.body ?? '').includes('good-token');
+        return new Response(JSON.stringify({ success: ok }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      upstream += 1;
+      return new Response(okPayload, { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const config = loadConfig({ STATIC_DIR: os.tmpdir(), AI_RATE_LIMIT_PER_MIN: '100', AI_BYOK_RATE_LIMIT_PER_MIN: '100', ...env });
+    const server = createMemeServer({ config, aiDeps: { fetchFn, urlOptions: { lookupFn: async () => [{ address: '1.1.1.1' }] } } });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      await run({
+        upstream: () => upstream,
+        verifications: () => verifications,
+        call: async (byok, extra = {}, path = '/api/ai/caption') => {
+          const body = path === '/api/ai/caption' ? { imageDataUrl: img, locale: 'zh', style: 'work', byok, ...extra } : { prompt: 'cat', locale: 'zh', style: 'work', byok, ...extra };
+          const res = await fetch('http://127.0.0.1:' + port + path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.88' },
+            body: JSON.stringify(body),
+          });
+          return { status: res.status, text: await res.text() };
+        },
+      });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  const custom = { baseUrl: 'https://llm.customer.example/v1', apiKey: 'sk-x' };
+
+  it('calls a custom host only after the Turnstile token verifies', async () => {
+    await withServer(turnstileEnv, async ({ call, upstream, verifications }) => {
+      const ok = await call(custom, { turnstileToken: 'good-token' });
+      expect(ok.status).toBe(200);
+      expect(upstream()).toBe(1);
+      expect(verifications()).toBe(1);
+    });
+  });
+
+  it('rejects a custom host with a missing or invalid token and never contacts it', async () => {
+    await withServer(turnstileEnv, async ({ call, upstream }) => {
+      for (const extra of [{}, { turnstileToken: 'bad-token' }, { turnstileToken: 42 }]) {
+        const res = await call(custom, extra);
+        expect(res.status).toBe(403);
+        expect(res.text).toContain('TURNSTILE_FAILED');
+      }
+      const image = await call({ ...custom, imageBaseUrl: 'https://img.customer.example/v1' }, {}, '/api/ai/generate');
+      expect(image.status).toBe(403);
+      expect(upstream()).toBe(0);
+    });
+  });
+
+  it('still refuses non-HTTPS, non-443, userinfo and malformed hosts even with a valid token', async () => {
+    await withServer(turnstileEnv, async ({ call, upstream }) => {
+      for (const baseUrl of ['http://llm.customer.example/v1', 'https://llm.customer.example:8443/v1', 'https://u:p@llm.customer.example/v1', 'ftp://x', 'nonsense']) {
+        const res = await call({ baseUrl, apiKey: 'sk-x' }, { turnstileToken: 'good-token' });
+        expect(res.status, baseUrl).toBe(400);
+        expect(res.text).toContain('BYOK_HOST_NOT_ALLOWED');
+      }
+      expect(upstream()).toBe(0);
+    });
+  });
+
+  it('needs no token for preset hosts or operator-listed extra hosts', async () => {
+    await withServer({ ...turnstileEnv, BYOK_EXTRA_HOSTS: 'llm.partner.example' }, async ({ call, upstream, verifications }) => {
+      expect((await call({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-x' })).status).toBe(200);
+      expect((await call({ baseUrl: 'https://llm.partner.example/v1', apiKey: 'sk-x' })).status).toBe(200);
+      expect(upstream()).toBe(2);
+      expect(verifications()).toBe(0);
+    });
+  });
+
+  it('refuses custom hosts outright when Turnstile is not configured on the server', async () => {
+    await withServer({}, async ({ call, upstream }) => {
+      const res = await call(custom, { turnstileToken: 'good-token' });
+      expect(res.status).toBe(400);
+      expect(res.text).toContain('BYOK_HOST_NOT_ALLOWED');
+      expect(upstream()).toBe(0);
     });
   });
 });

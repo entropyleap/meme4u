@@ -53,6 +53,13 @@ pnpm build
 
 The production build lands in `dist/` as plain static files with relative paths, so it can be served from a domain root or a sub-path (such as `/meme4u/`).
 
+## AI backend: BYOK hosts and Turnstile
+
+- Preset providers (DeepSeek, OpenRouter, SiliconFlow, OpenAI, DashScope) work without any human check.
+- A custom API Base URL typed in AI Settings is allowed only after a Cloudflare Turnstile check on each request. It must still be HTTPS on port 443 without credentials, and the server blocks private/reserved addresses at connect time.
+- Set both `TURNSTILE_SITE_KEY` (public, read at runtime and injected into the page, no build-time variable) and `TURNSTILE_SECRET_KEY` on the server. Without them, custom hosts are refused and the settings page says so.
+- `BYOK_EXTRA_HOSTS` (optional, comma separated hostnames) lets operators trust extra hosts without Turnstile.
+
 ## Self-hosting headers (example)
 
 `index.html` embeds a build-time Content-Security-Policy meta tag. At your web server / reverse proxy, add edge security headers and split cache lifetimes:

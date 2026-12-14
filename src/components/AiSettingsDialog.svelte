@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Eye, EyeOff, KeyRound, Trash2, X } from '@lucide/svelte';
   import { AI_PRESETS, ai, type ByokConfig, type ImageProtocol, type ProviderPreset } from '../lib/ai.svelte';
+  import { humanCheckRequirement } from '../lib/human-check';
   import { t } from '../lib/i18n.svelte';
   import { notify } from '../lib/toast.svelte';
 
@@ -37,6 +38,16 @@
   }
 
   const isDeepSeek = $derived(draft.baseUrl.toLowerCase().includes('deepseek.com'));
+  const humanCheck = $derived(
+    humanCheckRequirement({
+      byokEnabled: draft.enabled,
+      baseUrl: draft.baseUrl,
+      apiKey: draft.apiKey,
+      imageBaseUrl: draft.imageBaseUrl,
+      imageApiKey: draft.imageApiKey,
+      siteKey: ai.status?.turnstileSiteKey ?? null,
+    }),
+  );
 
   function save(event: SubmitEvent) {
     event.preventDefault();
@@ -128,6 +139,13 @@
             disabled={!draft.enabled}
           />
         </label>
+        {#if humanCheck === 'required' && draft.enabled}
+          <p class="-mt-1 mb-0 text-caption leading-snug text-ink-2">{t('ai.settings.customHostNote')}</p>
+        {:else if humanCheck === 'unavailable'}
+          <p class="-mt-1 mb-0 rounded-sm border border-separator bg-subtle px-2.5 py-1.5 text-caption leading-snug text-ink-2" role="alert">
+            {t('ai.settings.customHostDisabled')}
+          </p>
+        {/if}
 
         <label class="block">
           <span class="field-label">{t('ai.settings.apiKey')}</span>

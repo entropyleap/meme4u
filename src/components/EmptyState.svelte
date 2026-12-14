@@ -73,6 +73,11 @@
         } else if (err.code === 'IMAGE_PROVIDER_UNSUPPORTED') {
           aiError = t('ai.error.imageUnsupported');
           suggestSettings = true;
+        } else if (err.code === 'HUMAN_CHECK_FAILED' || err.code === 'TURNSTILE_FAILED') {
+          aiError = t('ai.error.humanCheck');
+        } else if (err.code === 'HUMAN_CHECK_UNAVAILABLE' || err.code === 'BYOK_HOST_NOT_ALLOWED') {
+          aiError = t('ai.error.customHostUnavailable');
+          suggestSettings = true;
         } else if (err.status === 401) {
           aiError = t('ai.error.auth');
           suggestSettings = true;
