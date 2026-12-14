@@ -13,6 +13,7 @@ import {
 import { isSiteCaptionEnabled, isSiteImageEnabled, type ImageProtocol, type ServerConfig } from './config.js';
 import { rejectCrossSitePost } from './origin.js';
 import { FixedWindowLimiter, msUntilNextUtcDay, Semaphore, SemaphoreFullError, utcDayKey } from './limits.js';
+import { isByokHostAllowed } from './byok-hosts.js';
 import { UnsafeUrlError } from './ssrf.js';
 import { createStaticHandler, setCommonSecurityHeaders } from './static.js';
 
@@ -101,17 +102,24 @@ function parseProtocol(raw: unknown): ImageProtocol | undefined {
   return undefined;
 }
 
-function resolveByokCaptionEndpoint(raw: unknown): UpstreamEndpoint | null {
+function assertByokHost(baseUrl: string, extraHosts: readonly string[]): void {
+  if (!isByokHostAllowed(baseUrl, extraHosts)) {
+    throw new RequestError(400, 'BYOK_HOST_NOT_ALLOWED', 'This API provider is not supported for custom keys');
+  }
+}
+
+function resolveByokCaptionEndpoint(raw: unknown, extraHosts: readonly string[]): UpstreamEndpoint | null {
   if (!raw || typeof raw !== 'object') return null;
   const b = raw as ByokPayload;
   const apiKey = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
   if (!apiKey) return null;
   const baseUrl = typeof b.baseUrl === 'string' && b.baseUrl.trim() ? b.baseUrl.trim() : 'https://api.openai.com/v1';
   const model = typeof b.model === 'string' && b.model.trim() ? b.model.trim() : 'gpt-4o-mini';
+  assertByokHost(baseUrl, extraHosts);
   return { baseUrl, apiKey, model };
 }
 
-function resolveByokImageEndpoint(raw: unknown): { text: UpstreamEndpoint | null; image: UpstreamEndpoint | null } {
+function resolveByokImageEndpoint(raw: unknown, extraHosts: readonly string[]): { text: UpstreamEndpoint | null; image: UpstreamEndpoint | null } {
   if (!raw || typeof raw !== 'object') return { text: null, image: null };
   const b = raw as ByokPayload;
   const mainKey = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
@@ -119,6 +127,8 @@ function resolveByokImageEndpoint(raw: unknown): { text: UpstreamEndpoint | null
   if (!imgKey) return { text: null, image: null };
   const mainBase = typeof b.baseUrl === 'string' && b.baseUrl.trim() ? b.baseUrl.trim() : 'https://api.openai.com/v1';
   const imgBase = (typeof b.imageBaseUrl === 'string' && b.imageBaseUrl.trim() ? b.imageBaseUrl.trim() : '') || mainBase;
+  assertByokHost(imgBase, extraHosts);
+  if (mainKey) assertByokHost(mainBase, extraHosts);
   const imgModel = typeof b.imageModel === 'string' && b.imageModel.trim() ? b.imageModel.trim() : 'gpt-image-1';
   const textModel = typeof b.model === 'string' && b.model.trim() ? b.model.trim() : 'gpt-4o-mini';
   return {
@@ -270,7 +280,7 @@ export function createMemeServer({ config, aiDeps = {} }: CreateServerOptions): 
       const style = parseStyle(body.style);
       const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 200) : '';
 
-      const byokEndpoint = resolveByokCaptionEndpoint(body.byok);
+      const byokEndpoint = resolveByokCaptionEndpoint(body.byok, config.byokExtraHosts);
       const isByok = Boolean(byokEndpoint);
       if (!isByok && !isSiteCaptionEnabled(config)) {
         throw new RequestError(503, 'AI_NOT_CONFIGURED', 'Free AI caption service is not configured yet. Add your own API key in AI Settings.');
@@ -315,7 +325,7 @@ export function createMemeServer({ config, aiDeps = {} }: CreateServerOptions): 
       const locale = parseLocale(body.locale);
       const style = parseStyle(body.style);
 
-      const byok = resolveByokImageEndpoint(body.byok);
+      const byok = resolveByokImageEndpoint(body.byok, config.byokExtraHosts);
       const isByok = Boolean(byok.image);
       if (!isByok && !isSiteImageEnabled(config)) {
         throw new RequestError(503, 'AI_IMAGE_NOT_CONFIGURED', 'Free AI image generation is not configured yet. Add your own API key in AI Settings.');

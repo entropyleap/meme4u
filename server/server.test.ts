@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { generateMemeCaptions, generateMemeImage, parseCaptionSuggestions, resolveImageProtocol } from './ai.js';
 import { createMemeServer } from './app.js';
+import { isByokHostAllowed, PRESET_BYOK_HOSTS } from './byok-hosts.js';
 import { loadConfig } from './config.js';
 import { createGuardedLookup, createSafeFetch } from './safe-fetch.js';
 import { isPrivateIp, UnsafeUrlError, validateExternalUrl } from './ssrf.js';
@@ -231,7 +232,7 @@ describe('meme4u HTTP server', () => {
         imageDataUrl: imgUrl,
         locale: 'zh',
         style: 'work',
-        byok: { baseUrl: 'https://user-ai.example/v1', apiKey: 'sk-user-key', model: 'gpt-4o-mini' },
+        byok: { baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-user-key', model: 'gpt-4o-mini' },
       }),
     });
     expect(rByok.status).toBe(200);
@@ -450,5 +451,91 @@ describe('outbound fetch pins the connect-time address (DNS rebinding)', () => {
   it('server/ai.ts has no bare fetch fallback left', () => {
     const source = readFileSync(new URL('./ai.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/\?\? fetch\b/);
+  });
+});
+
+describe('BYOK is not an open relay', () => {
+  const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const okPayload = JSON.stringify({ choices: [{ message: { content: JSON.stringify({ suggestions: [{ layout: 'top-caption', top: 'ok', bottom: '', tag: 't' }] }) } }] });
+
+  async function withServer<T>(
+    fetchFn: typeof fetch,
+    env: Record<string, string>,
+    run: (call: (byok: Record<string, string>, path?: string) => Promise<{ status: number; text: string }>) => Promise<T>,
+  ): Promise<T> {
+    const config = loadConfig({ STATIC_DIR: os.tmpdir(), AI_RATE_LIMIT_PER_MIN: '100', AI_BYOK_RATE_LIMIT_PER_MIN: '100', ...env });
+    const server = createMemeServer({ config, aiDeps: { fetchFn, urlOptions: { lookupFn: async () => [{ address: '1.1.1.1' }] } } });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      return await run(async (byok, path = '/api/ai/caption') => {
+        const body = path === '/api/ai/caption' ? { imageDataUrl: img, locale: 'zh', style: 'work', byok } : { prompt: 'cat', locale: 'zh', style: 'work', byok };
+        const res = await fetch('http://127.0.0.1:' + port + path, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.77' },
+          body: JSON.stringify(body),
+        });
+        return { status: res.status, text: await res.text() };
+      });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  it('refuses base URLs outside the preset providers without contacting them', async () => {
+    let calls = 0;
+    const fetchFn: typeof fetch = async () => {
+      calls += 1;
+      return new Response(okPayload, { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    await withServer(fetchFn, {}, async (call) => {
+      for (const baseUrl of ['https://evil.example/v1', 'https://api.openai.com.evil.example/v1', 'https://api.openai.com:8443/v1', 'http://api.openai.com/v1', 'https://user@api.openai.com/v1', 'not a url']) {
+        const res = await call({ baseUrl, apiKey: 'sk-x' });
+        expect(res.status, baseUrl).toBe(400);
+        expect(res.text).toContain('BYOK_HOST_NOT_ALLOWED');
+      }
+      const image = await call({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-x', imageBaseUrl: 'https://evil.example/v1' }, '/api/ai/generate');
+      expect(image.status).toBe(400);
+      expect(image.text).toContain('BYOK_HOST_NOT_ALLOWED');
+    });
+    expect(calls).toBe(0);
+  });
+
+  it('accepts every preset host and operator-listed extra hosts', async () => {
+    const fetchFn: typeof fetch = async () => new Response(okPayload, { status: 200, headers: { 'content-type': 'application/json' } });
+    expect(PRESET_BYOK_HOSTS).toContain('api.deepseek.com');
+    expect(isByokHostAllowed('https://api.deepseek.com/v1')).toBe(true);
+    await withServer(fetchFn, { BYOK_EXTRA_HOSTS: ' Proxy.Example.com ' }, async (call) => {
+      for (const baseUrl of [
+        'https://openrouter.ai/api/v1',
+        'https://api.siliconflow.cn/v1',
+        'https://api.openai.com/v1',
+        'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        'https://proxy.example.com/v1',
+      ]) {
+        expect((await call({ baseUrl, apiKey: 'sk-x' })).status, baseUrl).toBe(200);
+      }
+    });
+  });
+
+  it('does not echo connection error text or upstream error bodies', async () => {
+    const failing: typeof fetch = async () => {
+      throw new Error('connect ECONNREFUSED 10.1.2.3:443 internal-host.corp');
+    };
+    await withServer(failing, {}, async (call) => {
+      const res = await call({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-x' });
+      expect(res.status).toBe(502);
+      expect(res.text).toContain('UPSTREAM_NETWORK');
+      expect(res.text).not.toMatch(/ECONNREFUSED|10\.1\.2\.3|internal-host/);
+    });
+    const rejecting: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: { message: 'secret upstream detail: account acct_123' } }), { status: 500, headers: { 'content-type': 'application/json' } });
+    await withServer(rejecting, {}, async (call) => {
+      const caption = await call({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-x' });
+      expect(caption.text).toContain('UPSTREAM_ERROR');
+      expect(caption.text).not.toContain('acct_123');
+      const image = await call({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-x', imageProtocol: 'images' }, '/api/ai/generate');
+      expect(image.text).not.toContain('acct_123');
+    });
   });
 });

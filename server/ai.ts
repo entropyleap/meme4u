@@ -112,17 +112,6 @@ async function readBufferWithCap(res: Response, maxBytes: number): Promise<Buffe
   return Buffer.concat(chunks, total);
 }
 
-function extractUpstreamErrorMessage(payload: unknown, fallback: string): string {
-  if (payload && typeof payload === 'object') {
-    const err = (payload as { error?: { message?: unknown } | string }).error;
-    if (typeof err === 'string' && err.trim()) return err.trim().slice(0, 200);
-    if (err && typeof err === 'object' && typeof err.message === 'string' && err.message.trim()) {
-      return err.message.trim().slice(0, 200);
-    }
-  }
-  return fallback;
-}
-
 function extractChatText(payload: unknown): string {
   if (!payload || typeof payload !== 'object') return '';
   const choices = (payload as { choices?: unknown[] }).choices;
@@ -212,7 +201,7 @@ async function callChatCompletions(
       throw err;
     });
     if (!res.ok) {
-      const msg = extractUpstreamErrorMessage(payload, `Upstream returned HTTP ${res.status}`);
+      const msg = `Upstream returned HTTP ${res.status}`;
       const mapped = res.status === 401 || res.status === 403 ? 401 : res.status === 429 ? 429 : 502;
       throw new AiUpstreamError(mapped, 'UPSTREAM_ERROR', msg);
     }
@@ -222,7 +211,7 @@ async function callChatCompletions(
     if (err instanceof Error && err.name === 'AbortError') {
       throw new AiUpstreamError(504, 'UPSTREAM_TIMEOUT', 'AI model timed out, please retry');
     }
-    throw new AiUpstreamError(502, 'UPSTREAM_NETWORK', err instanceof Error ? err.message : 'Network error');
+    throw new AiUpstreamError(502, 'UPSTREAM_NETWORK', 'Could not reach the AI service');
   } finally {
     clearTimeout(timer);
   }
@@ -581,7 +570,7 @@ export async function generateMemeImage(
       throw err;
     });
     if (!res.ok) {
-      const msg = extractUpstreamErrorMessage(payload, `Image generation failed (HTTP ${res.status})`);
+      const msg = `Image generation failed (HTTP ${res.status})`;
       const mapped = res.status === 401 || res.status === 403 ? 401 : res.status === 429 ? 429 : 502;
       throw new AiUpstreamError(mapped, 'IMAGE_UPSTREAM_ERROR', msg);
     }
@@ -608,7 +597,7 @@ export async function generateMemeImage(
     if (err instanceof Error && err.name === 'AbortError') {
       throw new AiUpstreamError(504, 'UPSTREAM_TIMEOUT', 'Image generation timed out, please retry');
     }
-    throw new AiUpstreamError(502, 'UPSTREAM_NETWORK', err instanceof Error ? err.message : 'Network error');
+    throw new AiUpstreamError(502, 'UPSTREAM_NETWORK', 'Could not reach the AI service');
   } finally {
     clearTimeout(timer);
   }
