@@ -19,6 +19,8 @@ export interface ServerConfig {
   turnstileSecretKey: string;
   rateLimitPerMinute: number;
   byokRateLimitPerMinute: number;
+  /** Extra hostnames BYOK may call besides the preset providers (BYOK_EXTRA_HOSTS, comma separated). */
+  byokExtraHosts: string[];
   captionDailyLimitPerIp: number;
   imageDailyLimitPerIp: number;
   globalCaptionDailyLimit: number;
@@ -70,6 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     turnstileSiteKey: (env.TURNSTILE_SITE_KEY ?? '').trim(),
     turnstileSecretKey: (env.TURNSTILE_SECRET_KEY ?? '').trim(),
     rateLimitPerMinute: intEnv(env, 'AI_RATE_LIMIT_PER_MIN', 6, 1, 120),
+    byokExtraHosts: (env.BYOK_EXTRA_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
     byokRateLimitPerMinute: intEnv(env, 'AI_BYOK_RATE_LIMIT_PER_MIN', 20, 1, 240),
     captionDailyLimitPerIp: intEnv(env, 'AI_CAPTION_DAILY_LIMIT', 20, 1, 5000),
     imageDailyLimitPerIp: intEnv(env, 'AI_IMAGE_DAILY_LIMIT', 5, 1, 1000),
