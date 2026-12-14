@@ -5,6 +5,8 @@ export interface LimitResult {
   retryAfterSeconds: number;
 }
 
+const PRUNE_INTERVAL_MS = 10_000;
+
 interface Bucket {
   count: number;
   resetAt: number;
@@ -17,16 +19,23 @@ interface Bucket {
 export class FixedWindowLimiter {
   readonly #buckets = new Map<string, Bucket>();
   readonly #maxEntries: number;
+  #lastPrune = 0;
 
   constructor(maxEntries = 10_000) {
-    this.#maxEntries = maxEntries;
+    this.#maxEntries = Math.max(1, maxEntries);
+  }
+
+  get size(): number {
+    return this.#buckets.size;
   }
 
   consume(key: string, limit: number, windowMs: number, now = Date.now()): LimitResult {
-    this.#pruneIfNeeded(now);
     const current = this.#buckets.get(key);
     if (!current || current.resetAt <= now) {
       const resetAt = now + windowMs;
+      // Delete first so a recycled key moves to the newest position in the Map's insertion order.
+      this.#buckets.delete(key);
+      this.#makeRoom(now);
       this.#buckets.set(key, { count: 1, resetAt });
       return {
         allowed: true,
@@ -60,10 +69,22 @@ export class FixedWindowLimiter {
     if (current.count > 0) current.count -= 1;
   }
 
-  #pruneIfNeeded(now: number): void {
+  /**
+   * Keeps the table hard-capped. When full, expired buckets are swept (at most once per PRUNE_INTERVAL_MS, so a
+   * flood of new keys cannot force a full scan per request), then the oldest buckets are evicted in O(1) each.
+   */
+  #makeRoom(now: number): void {
     if (this.#buckets.size < this.#maxEntries) return;
-    for (const [k, v] of this.#buckets) {
-      if (v.resetAt <= now) this.#buckets.delete(k);
+    if (now - this.#lastPrune >= PRUNE_INTERVAL_MS) {
+      this.#lastPrune = now;
+      for (const [k, v] of this.#buckets) {
+        if (v.resetAt <= now) this.#buckets.delete(k);
+      }
+    }
+    while (this.#buckets.size >= this.#maxEntries) {
+      const oldest = this.#buckets.keys().next();
+      if (oldest.done) return;
+      this.#buckets.delete(oldest.value);
     }
   }
 }
