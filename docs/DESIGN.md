@@ -64,7 +64,7 @@ meme4u 是一个在浏览器里制作梗图（meme）和动图的小工具：导
 - **CSP（构建时生成，`vite.config.ts` 的 `meme4u-csp` 插件）**：`default-src 'self'`；`script-src 'self'` + 防闪烁内联脚本的 sha256；`style-src 'self' 'unsafe-inline'`（Svelte 动态 style 属性需要）；`img-src 'self' blob: data:`；`font-src 'self' data:`；`connect-src 'self' blob: data:`；`worker-src 'self' blob:`；`object-src 'none'`；`base-uri 'none'`；`form-action 'none'`。`frame-ancestors`、HSTS、`Permissions-Policy` 不能写在 meta 里，部署时由 Web 服务器响应头补上（M4）。
 - **用户文件处理**：只接受栅格图（拒绝 SVG，防脚本注入）；统一经 `createImageBitmap(..., { imageOrientation: 'from-image' })` 解码（自动修正手机照片方向）；个人贴纸入库前重新编码（顺便去掉 EXIF/GPS）。
 - **部署**：构建产物使用相对路径（`base: './'`），可挂独立子域名，也可挂子路径（如 `tools.37degsi.com/meme4u/`），入口在 M4 确定。缓存策略：`assets/*` 长缓存 `immutable`，`index.html` `no-cache`。
-- **运维**：含服务器公网 IP / SSH 路径的运维手册写在 `docs/OPS.md`（已在 `.gitignore`）；同步命令写死绝对源路径（禁止 `./` 配 `--delete`）。部署到主站 VPS 前必须先征得创始人同意。
+- **运维**：含服务器公网 IP / SSH 路径的运维手册写在 `docs/OPS.md`（已在 `.gitignore`）；同步命令写死绝对源路径（禁止 `./` 配 `--delete`）。已启用 CD：合并到 main 且 CI 通过后，由 `.github/workflows/deploy.yml` 自动 rsync 到 VPS `/opt/meme4u/` 并重建容器（详见下方 2026-12-14 决策）。
 
 ## 5. 架构与数据流
 
@@ -215,3 +215,4 @@ src/
 | 2026-12-11 | GIF 编码采用多帧采样全局调色板 + 逐帧背压流式写入 | 采样至多 10 帧生成全局调色板避免逐帧闪烁且减小体积；透明 GIF 用 `rgba4444` + `oneBitAlpha` + `dispose: 2`；主线程逐帧让出与 Worker ack 背压避免卡顿与 OOM |
 | 2026-12-11 | 与同域兄弟工具 Xgrab 共享主题/语言偏好、顶栏切换入口及同源 IndexedDB 媒体交接 | 保持 meme4u 荧光黄主按钮特色，与 Xgrab 统一浅/深背景色阶、2px 圆角规范与 56px 顶栏设计；读写共享 `tools37-theme` / `tools37-locale`（兼容旧键）；收到 `?from=xgrab` 时从同源 IndexedDB（`tools37-handoff`）取出图片或 GIF 并立即清空，零外联请求、不放宽 CSP |
 | 2026-12-13 | V2 引入可选 AI 加持（看图写梗 + 一句话生图成梗）与零依赖 Node 24 轻量后端代理（混合免费额度 + BYOK） | 创始人决策：手动编辑仍 100% 本地完成不上传；仅当用户主动点击 AI 功能时，通过同源 `/api/ai/*` 调用 OpenAI 兼容接口（支持 OpenRouter / 硅基流动 / 通义千问 / OpenAI 等，生图兼容 `/images/generations` 与 `/chat/completions` 图像模态）。后端用 Node 24 原生 `node:http` + `fetch` 实现，零新增 npm 依赖；默认额度配单 IP 速率/每日限额、全站每日总熔断上限、并发信号量与可选 Turnstile 防刷；BYOK Key 仅存浏览器 `localStorage`，经后端 SSRF 防护（HTTPS + 禁私网/回环 IP + 禁日志）透传，解决浏览器 CORS 且不放宽前端 CSP |
+| 2026-12-14 | 启用 CD：合并到 main → CI 通过后自动部署到 VPS | 创始人选择（Shane）。`.github/workflows/deploy.yml` 在 main 的 CI 成功后触发，手动 `workflow_dispatch` 也要求该提交在 main 上最新一次 CI 成功；部署密钥放 GitHub Secrets（`VPS_HOST`、`VPS_DEPLOY_KEY`，可选 `VPS_KNOWN_HOSTS`），不进仓库 |
