@@ -65,29 +65,44 @@ jobs:
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      SSH_OPTS: -i /home/runner/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.sha }}
 
-      - name: Sync code to VPS
+      - name: Check deploy secrets
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
           VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           test -n "$VPS_HOST" || { echo "::error::secret VPS_HOST is not set"; exit 1; }
           test -n "$VPS_DEPLOY_KEY" || { echo "::error::secret VPS_DEPLOY_KEY is not set"; exit 1; }
+          test -n "$VPS_KNOWN_HOSTS" || { echo "::error::secret VPS_KNOWN_HOSTS is not set (pinned host keys are required)"; exit 1; }
+          if ! [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+            echo "::error::secret VPS_USER must be set to a non-root deploy user name (e.g. deploy)"
+            exit 1
+          fi
+          if [ "$VPS_USER" = "root" ]; then
+            echo "::error::secret VPS_USER must not be root; deploy as a non-root user (e.g. deploy)"
+            exit 1
+          fi
           mkdir -p ~/.ssh
           printf '%s\n' "$VPS_DEPLOY_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          if [ -n "$VPS_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          else
-            echo "::warning::VPS_KNOWN_HOSTS is not set; trusting the host key returned by ssh-keyscan (trust on first use)."
-            ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          fi
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Sync code to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
           rsync -az --delete \
             --exclude='.git' \
             --exclude='node_modules' \
@@ -97,21 +112,23 @@ jobs:
             --exclude='.env' \
             --exclude='.env.*' \
             --exclude='docs/OPS.md' \
-            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
-            "$GITHUB_WORKSPACE/" "root@$VPS_HOST:/opt/meme4u/"
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes" \
+            "$GITHUB_WORKSPACE/" "${VPS_USER}@${VPS_HOST}:/opt/meme4u/"
 
       - name: Rebuild and restart meme4u
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "root@$VPS_HOST" \
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
             "cd /opt/meme4u && docker compose -f docker-compose.prod.yml up -d --build"
 
       - name: Health check
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "root@$VPS_HOST" \
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
             'for i in $(seq 1 20); do curl -sf http://127.0.0.1:8789/healthz -o /dev/null && exit 0; sleep 3; done; echo "health check failed"; docker logs --tail 50 meme4u || true; exit 1'
 
       - name: Remove deploy key

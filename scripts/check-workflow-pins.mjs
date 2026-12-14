@@ -9,6 +9,9 @@ for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
   const lines = readFileSync(join(dir, file), 'utf8').split('\n');
   lines.forEach((line, index) => {
     const match = line.match(/^\s*(?:-\s+)?uses:\s*([^\s#]+)(.*)$/);
+    const loc = file + ':' + (index + 1);
+    if (line.includes('ssh-keyscan')) failures.push(loc + ': 不允许 ssh-keyscan，主机指纹必须来自 VPS_KNOWN_HOSTS');
+    if (line.includes('root' + '@')) failures.push(loc + ': 不允许以 root 登录服务器，SSH 用户必须来自 VPS_USER');
     if (!match) return;
     const [, ref, rest] = match;
     if (ref.startsWith('./') || ref.startsWith('docker://')) return;
