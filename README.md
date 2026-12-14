@@ -60,6 +60,16 @@ The production build lands in `dist/` as plain static files with relative paths,
 - Set both `TURNSTILE_SITE_KEY` (public, read at runtime and injected into the page, no build-time variable) and `TURNSTILE_SECRET_KEY` on the server. Without them, custom hosts are refused and the settings page says so.
 - `BYOK_EXTRA_HOSTS` (optional, comma separated hostnames) lets operators trust extra hosts without Turnstile.
 
+## Deploy
+
+Merging to `main` deploys automatically: once the CI workflow on `main` succeeds, `.github/workflows/deploy.yml` rsyncs the repository (absolute source path `$GITHUB_WORKSPACE/`) to `/opt/meme4u/` on the VPS, runs `docker compose -f docker-compose.prod.yml up -d --build`, and checks `http://127.0.0.1:8789/healthz` with retries.
+
+- A manual run (`workflow_dispatch`) is only allowed on `main` and only when the latest CI run for that commit succeeded.
+- Required repository secrets: `VPS_HOST`, `VPS_USER` (a non-root deploy user, `deploy`), `VPS_DEPLOY_KEY` (that user's private key), `VPS_KNOWN_HOSTS` (pinned host keys). The deploy fails if any is missing, if `VPS_USER` is `root`, or if the host key does not match.
+- Server prep: `/opt/meme4u` (including `.env.production`) owned by `deploy`, `deploy` in the `docker` group, and the deploy public key in `deploy`'s `authorized_keys`. The workflow never uses `sudo`.
+- Excluded from the sync (and therefore kept on the server): `.git`, `node_modules`, `dist`, `dist-server`, `coverage`, `.env`, `.env.*` (so `.env.production` stays), `docs/OPS.md`.
+- The first automatic deploy overwrites the manually synced `/opt/meme4u` (not a git repository) with the contents of `main`.
+
 ## Self-hosting headers (example)
 
 `index.html` embeds a build-time Content-Security-Policy meta tag. At your web server / reverse proxy, add edge security headers and split cache lifetimes:

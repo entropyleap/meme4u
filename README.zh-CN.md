@@ -53,6 +53,16 @@ pnpm build
 
 生产构建输出到 `dist/`，是使用相对路径的纯静态文件，可以挂在域名根目录，也可以挂在子路径下（如 `/meme4u/`）。
 
+## 部署
+
+合并到 `main` 后自动部署：`main` 上的 CI 成功后，`.github/workflows/deploy.yml` 把仓库（绝对源路径 `$GITHUB_WORKSPACE/`）rsync 到 VPS 的 `/opt/meme4u/`，执行 `docker compose -f docker-compose.prod.yml up -d --build`，并带重试检查 `http://127.0.0.1:8789/healthz`。
+
+- 手动运行（`workflow_dispatch`）只能在 `main` 上，且要求该提交最新一次 CI 成功。
+- 需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`（非 root 部署用户 `deploy`）、`VPS_DEPLOY_KEY`（该用户的私钥）、`VPS_KNOWN_HOSTS`（固定主机指纹）。任一项缺失、`VPS_USER` 为 `root` 或主机指纹不匹配时，部署直接失败。
+- 服务器准备：`/opt/meme4u`（含 `.env.production`）归 `deploy` 所有，`deploy` 在 `docker` 组，部署公钥写入 `deploy` 的 `authorized_keys`。流程不使用 `sudo`。
+- 同步时排除（因此服务器上保留）：`.git`、`node_modules`、`dist`、`dist-server`、`coverage`、`.env`、`.env.*`（所以 `.env.production` 保留）、`docs/OPS.md`。
+- 首次自动部署会用 `main` 的内容覆盖此前手动同步的 `/opt/meme4u`（该目录不是 git 仓库）。
+
 ## 自托管安全与缓存响应头示例
 
 `index.html` 已内置构建期生成的 CSP meta；生产 Web 服务器 / 反向代理建议补充边缘安全响应头与分级缓存策略：
