@@ -100,6 +100,9 @@ class Editor {
   isAnimated = $derived(this.gifFrames.length > 1);
   gifTotalMs = $derived(this.gifFrames.reduce((sum, f) => sum + f.delay, 0));
   selected: Layer | null = $derived(this.doc?.layers.find((layer) => layer.id === this.selectedId) ?? null);
+  hasEdits = $derived(
+    Boolean(this.doc && (this.doc.layers.length > 0 || this.doc.padding.top > 0 || this.doc.padding.bottom > 0)),
+  );
 
   #assets = new Map<string, Asset>();
   #gifAssetId: string | null = null;
@@ -340,6 +343,19 @@ class Editor {
     this.dirty = false;
     this.#history.clear();
     this.#syncHistory();
+  }
+
+  /** Clear all layers and padding bars on the current image as one undoable step. */
+  clearEdits(): void {
+    if (!this.doc || !this.hasEdits) return;
+    this.change((doc) => {
+      doc.layers = [];
+      doc.padding.top = 0;
+      doc.padding.bottom = 0;
+    });
+    this.#aiLayerIds = [];
+    this.#aiAddedTopPad = false;
+    this.selectedId = null;
   }
 
   async replaceBackground(file: Blob): Promise<void> {

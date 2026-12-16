@@ -14,6 +14,8 @@ const en = {
 
   'action.undo': 'Undo',
   'action.redo': 'Redo',
+  'action.resetEdits': 'Reset',
+  'action.resetEditsTitle': 'Clear all edits on this image (undoable)',
   'action.new': 'New',
   'action.export': 'Export',
   'action.about': 'About & licenses',
@@ -162,6 +164,7 @@ const en = {
   'gif.budgetCancel': 'Cancel',
   'gif.decodeFailed': 'Could not decode this GIF. The file may be damaged.',
 
+  'notice.editsReset': 'Edits cleared. Press Undo to restore.',
   'notice.gifStatic': 'GIF animation editing is coming next. For now only the first frame is used.',
   'notice.downscaled': 'Large image scaled down to {width} × {height} px.',
   'error.unsupported': 'This file type isn’t supported. Use PNG, JPG, WebP, GIF, AVIF or BMP.',
@@ -243,7 +246,9 @@ const zh: Record<MessageKey, string> = {
   'theme.toDark': '切换到深色主题',
 
   'action.undo': '撤销',
-  'action.redo': '重做',
+  'action.redo': '恢复',
+  'action.resetEdits': '重做',
+  'action.resetEditsTitle': '清空当前所有修改，重新做这张图（可撤销）',
   'action.new': '新建',
   'action.export': '导出',
   'action.about': '关于与许可证',
@@ -392,6 +397,7 @@ const zh: Record<MessageKey, string> = {
   'gif.budgetCancel': '取消',
   'gif.decodeFailed': '这张 GIF 无法解码，文件可能已损坏。',
 
+  'notice.editsReset': '已清空修改，按撤销可恢复。',
   'notice.gifStatic': 'GIF 动图编辑即将上线，目前只使用第一帧。',
   'notice.downscaled': '图片过大，已缩小到 {width} × {height} px。',
   'error.unsupported': '不支持这种文件。请使用 PNG、JPG、WebP、GIF、AVIF 或 BMP。',

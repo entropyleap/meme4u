@@ -16,7 +16,7 @@
   } from '../lib/stickers/store';
   import { notify } from '../lib/toast.svelte';
 
-  const PAGE_SIZE = 72;
+  const PAGE_SIZE = 60;
 
   let tab = $state<'emoji' | 'stickers'>('emoji');
   let catalog = $state<EmojiCatalog | null>(null);
@@ -116,6 +116,24 @@
 
   let emojiTabEl: HTMLButtonElement | undefined = $state();
   let stickersTabEl: HTMLButtonElement | undefined = $state();
+  let sentinel: HTMLDivElement | undefined = $state();
+
+  $effect(() => {
+    const el = sentinel;
+    if (!el || tab !== 'emoji' || visibleCount >= filtered.length) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const root = el.closest('aside, main');
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          visibleCount += PAGE_SIZE;
+        }
+      },
+      { root, rootMargin: '280px 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
 
   function onTabKeydown(event: KeyboardEvent) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
@@ -131,13 +149,6 @@
               : 'emoji';
       tab = next;
       (next === 'emoji' ? emojiTabEl : stickersTabEl)?.focus();
-    }
-  }
-
-  function onGridScroll(event: Event) {
-    const el = event.currentTarget as HTMLElement;
-    if (visibleCount < filtered.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
-      visibleCount += PAGE_SIZE;
     }
   }
 </script>
@@ -190,7 +201,7 @@
     </div>
 
     {#if !query.trim()}
-      <div class="cats flex gap-1 overflow-x-auto pb-1" role="group" aria-label={t('tray.emoji')}>
+      <div class="cats flex flex-wrap gap-1" role="group" aria-label={t('tray.emoji')}>
         {#each CATEGORY_KEYS as key, idx (key)}
           <button
             type="button"
@@ -207,7 +218,7 @@
       </div>
     {/if}
 
-    <div class="tray-scroll min-h-40 flex-1 overflow-y-auto overscroll-contain" onscroll={onGridScroll}>
+    <div class="tray-body min-h-32">
       {#if catalogError}
         <p class="m-0 py-6 text-center text-label text-danger">{t('emoji.failed')}</p>
       {:else if !catalog}
@@ -224,10 +235,21 @@
               aria-label={emojiLabel(item.id)}
               onclick={() => editor.addEmoji(item.id)}
             >
-              <img src={emojiUrl(item.id)} alt="" width="32" height="32" loading="lazy" decoding="async" class="size-7 object-contain" />
+              <img
+                src={emojiUrl(item.id)}
+                alt=""
+                width="32"
+                height="32"
+                loading="lazy"
+                decoding="async"
+                class="emoji-icon pointer-events-none size-7 object-contain"
+              />
             </button>
           {/each}
         </div>
+        {#if visibleCount < filtered.length}
+          <div bind:this={sentinel} class="h-2 w-full" aria-hidden="true"></div>
+        {/if}
       {/if}
     </div>
     </div>
@@ -243,7 +265,7 @@
       </span>
     </div>
 
-    <div class="tray-scroll min-h-40 flex-1 overflow-y-auto overscroll-contain">
+    <div class="tray-body min-h-32">
       {#if stickers.length === 0}
         <p class="m-0 py-6 text-center text-label text-ink-2">{t('stickers.empty')}</p>
       {:else}
@@ -329,12 +351,17 @@
     place-items: center;
     aspect-ratio: 1;
     border-radius: var(--radius);
-    transition-property: background-color, scale;
-    transition-duration: 150ms;
-    transition-timing-function: ease-out;
+    overflow: hidden;
+    contain: layout style paint;
+    content-visibility: auto;
+    contain-intrinsic-size: 40px 40px;
+    transition: background-color 120ms ease-out;
   }
-  .emoji-btn:active {
-    scale: 0.96;
+  .emoji-icon {
+    transition: transform 120ms ease-out;
+  }
+  .emoji-btn:active .emoji-icon {
+    transform: scale(0.92);
   }
   @media (hover: hover) {
     .emoji-btn:hover {
@@ -342,8 +369,8 @@
     }
   }
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .emoji-btn:hover {
-      scale: 1.08;
+    .emoji-btn:hover .emoji-icon {
+      transform: scale(1.1);
     }
   }
   .sticker-card {
@@ -391,17 +418,9 @@
       opacity: 1;
     }
   }
-  .tray-scroll {
-    max-block-size: 19rem;
-  }
-  @media (min-width: 1024px) {
-    .tray-scroll {
-      max-block-size: none;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .emoji-btn:hover {
-      scale: 1;
+    .emoji-btn:hover .emoji-icon {
+      transform: none;
     }
   }
 </style>

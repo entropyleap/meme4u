@@ -242,6 +242,12 @@
     font-size: var(--text-ui);
     font-weight: 650;
   }
+  .sidebar-scroll {
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-control) transparent;
+    contain: layout style;
+  }
   input[type='range'] {
     accent-color: var(--color-text);
     inline-size: 100%;
