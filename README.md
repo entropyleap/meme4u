@@ -62,13 +62,14 @@ The production build lands in `dist/` as plain static files with relative paths,
 
 ## Deploy
 
-Merging to `main` deploys automatically: once the CI workflow on `main` succeeds, `.github/workflows/deploy.yml` rsyncs the repository (absolute source path `$GITHUB_WORKSPACE/`) to `/opt/meme4u/` on the VPS, runs `docker compose -f docker-compose.prod.yml up -d --build`, and checks `http://127.0.0.1:8789/healthz` with retries.
+Merging to `main` deploys automatically: once the CI workflow on `main` succeeds, `.github/workflows/deploy.yml` builds the Docker image in GitHub Actions, pushes it to GHCR as `ghcr.io/entropyleap/meme4u:sha-<shortsha>`, syncs only `docker-compose.prod.yml` to `/opt/meme4u/` on the VPS, pulls that pinned image, restarts the container, and checks `http://127.0.0.1:8789/healthz` with retries. The `latest` tag is updated only after the health check passes.
 
 - A manual run (`workflow_dispatch`) is only allowed on `main` and only when the latest CI run for that commit succeeded.
 - Required repository secrets: `VPS_HOST`, `VPS_USER` (a non-root deploy user, `deploy`), `VPS_DEPLOY_KEY` (that user's private key), `VPS_KNOWN_HOSTS` (pinned host keys). The deploy fails if any is missing, if `VPS_USER` is `root`, or if the host key does not match.
+- GHCR authentication uses the workflow's short-lived `GITHUB_TOKEN`; on the VPS it is passed only to a temporary `DOCKER_CONFIG` directory for the pull and removed afterwards. No long-lived registry token is stored on the server.
 - Server prep: `/opt/meme4u` (including `.env.production`) owned by `deploy`, `deploy` in the `docker` group, and the deploy public key in `deploy`'s `authorized_keys`. The workflow never uses `sudo`.
-- Excluded from the sync (and therefore kept on the server): `.git`, `node_modules`, `dist`, `dist-server`, `coverage`, `.env`, `.env.*` (so `.env.production` stays), `docs/OPS.md`.
-- The first automatic deploy overwrites the manually synced `/opt/meme4u` (not a git repository) with the contents of `main`.
+- `.env.production` stays only on the server. The workflow no longer syncs the source tree or builds the production image on the VPS.
+- Rollback to a previously pulled image: `cd /opt/meme4u && MEME4U_IMAGE=ghcr.io/entropyleap/meme4u:sha-<previous> docker compose -f docker-compose.prod.yml up -d`, then repeat the health check.
 
 ## Self-hosting headers (example)
 

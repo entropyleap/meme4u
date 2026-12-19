@@ -10,6 +10,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: write
 
 concurrency:
   group: deploy-meme4u-main
@@ -67,6 +68,7 @@ jobs:
     timeout-minutes: 25
     env:
       SSH_OPTS: -i /home/runner/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,31 +99,56 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 644 ~/.ssh/known_hosts
 
-      - name: Sync code to VPS
+      - name: Prepare image coordinates
+        env:
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          short_sha=$(printf '%s' "$DEPLOY_SHA" | cut -c1-12)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "SHORT_SHA=$short_sha" >> "$GITHUB_ENV"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "DEPLOY_IMAGE=$image:sha-$short_sha" >> "$GITHUB_ENV"
+          echo "REMOTE_DOCKER_CONFIG=/tmp/meme4u-ghcr-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
+
+      - name: Build and push GHCR image
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$DEPLOY_IMAGE" .
+          docker push "$DEPLOY_IMAGE"
+
+      - name: Sync compose file to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           set -euo pipefail
-          rsync -az --delete \
-            --exclude='.git' \
-            --exclude='node_modules' \
-            --exclude='dist' \
-            --exclude='dist-server' \
-            --exclude='coverage' \
-            --exclude='.env' \
-            --exclude='.env.*' \
-            --exclude='docs/OPS.md' \
+          rsync -az \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes" \
-            "$GITHUB_WORKSPACE/" "${VPS_USER}@${VPS_HOST}:/opt/meme4u/"
+            "$GITHUB_WORKSPACE/docker-compose.prod.yml" \
+            "${VPS_USER}@${VPS_HOST}:/opt/meme4u/docker-compose.prod.yml"
 
-      - name: Rebuild and restart meme4u
+      - name: Pull image on VPS with temporary GHCR auth
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "mkdir -p '$REMOTE_DOCKER_CONFIG' && chmod 700 '$REMOTE_DOCKER_CONFIG'"
+          printf '%s' "$GHCR_TOKEN" | ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "DOCKER_CONFIG='$REMOTE_DOCKER_CONFIG' docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "cd /opt/meme4u && DOCKER_CONFIG='$REMOTE_DOCKER_CONFIG' MEME4U_IMAGE='$DEPLOY_IMAGE' docker compose -f docker-compose.prod.yml pull"
+
+      - name: Restart meme4u with pinned image
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
-            "cd /opt/meme4u && docker compose -f docker-compose.prod.yml up -d --build"
+            "cd /opt/meme4u && MEME4U_IMAGE='$DEPLOY_IMAGE' docker compose -f docker-compose.prod.yml up -d"
 
       - name: Health check
         env:
@@ -130,6 +157,25 @@ jobs:
         run: |
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
             'for i in $(seq 1 20); do curl -sf http://127.0.0.1:8789/healthz -o /dev/null && exit 0; sleep 3; done; echo "health check failed"; docker logs --tail 50 meme4u || true; exit 1'
+
+      - name: Mark image as latest after health check
+        run: |
+          set -euo pipefail
+          docker tag "$DEPLOY_IMAGE" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
+
+      - name: Remove temporary GHCR auth
+        if: always()
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          if [ -z "${REMOTE_DOCKER_CONFIG:-}" ] || [ ! -f ~/.ssh/deploy_key ]; then
+            exit 0
+          fi
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "rm -f '$REMOTE_DOCKER_CONFIG/config.json'; rmdir '$REMOTE_DOCKER_CONFIG' 2>/dev/null || true" || true
 
       - name: Remove deploy key
         if: always()
