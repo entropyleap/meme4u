@@ -8,8 +8,7 @@ x-default-logging: &default-logging
 
 services:
   meme4u:
-    build: .
-    image: meme4u:latest
+    image: ${MEME4U_IMAGE:-ghcr.io/entropyleap/meme4u:latest}
     container_name: meme4u
     restart: unless-stopped
     user: "node"

@@ -12,6 +12,7 @@ COPY server ./server
 RUN pnpm build
 
 FROM node:24-alpine AS runtime
+LABEL org.opencontainers.image.source="https://github.com/entropyleap/meme4u"
 WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0

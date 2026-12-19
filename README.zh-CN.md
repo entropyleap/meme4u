@@ -55,13 +55,14 @@ pnpm build
 
 ## 部署
 
-合并到 `main` 后自动部署：`main` 上的 CI 成功后，`.github/workflows/deploy.yml` 把仓库（绝对源路径 `$GITHUB_WORKSPACE/`）rsync 到 VPS 的 `/opt/meme4u/`，执行 `docker compose -f docker-compose.prod.yml up -d --build`，并带重试检查 `http://127.0.0.1:8789/healthz`。
+合并到 `main` 后自动部署：`main` 上的 CI 成功后，`.github/workflows/deploy.yml` 在 GitHub Actions 构建 Docker 镜像并推送到 GHCR（`ghcr.io/entropyleap/meme4u:sha-<shortsha>`），随后只把 `docker-compose.prod.yml` 同步到 VPS 的 `/opt/meme4u/`，拉取这个固定镜像、重启容器，并带重试检查 `http://127.0.0.1:8789/healthz`。只有健康检查通过后才更新 `latest` 标签。
 
 - 手动运行（`workflow_dispatch`）只能在 `main` 上，且要求该提交最新一次 CI 成功。
 - 需要的仓库 Secrets：`VPS_HOST`、`VPS_USER`（非 root 部署用户 `deploy`）、`VPS_DEPLOY_KEY`（该用户的私钥）、`VPS_KNOWN_HOSTS`（固定主机指纹）。任一项缺失、`VPS_USER` 为 `root` 或主机指纹不匹配时，部署直接失败。
+- GHCR 登录使用 workflow 短期的 `GITHUB_TOKEN`；在 VPS 上只写入临时 `DOCKER_CONFIG` 目录用于本次 pull，结束后删除，不在服务器长期保存 registry token。
 - 服务器准备：`/opt/meme4u`（含 `.env.production`）归 `deploy` 所有，`deploy` 在 `docker` 组，部署公钥写入 `deploy` 的 `authorized_keys`。流程不使用 `sudo`。
-- 同步时排除（因此服务器上保留）：`.git`、`node_modules`、`dist`、`dist-server`、`coverage`、`.env`、`.env.*`（所以 `.env.production` 保留）、`docs/OPS.md`。
-- 首次自动部署会用 `main` 的内容覆盖此前手动同步的 `/opt/meme4u`（该目录不是 git 仓库）。
+- `.env.production` 只保留在服务器。workflow 不再同步整仓源码，也不再让 VPS 现场构建生产镜像。
+- 回滚到此前已拉取镜像：`cd /opt/meme4u && MEME4U_IMAGE=ghcr.io/entropyleap/meme4u:sha-<previous> docker compose -f docker-compose.prod.yml up -d`，然后重新做健康检查。
 
 ## 自托管安全与缓存响应头示例
 
