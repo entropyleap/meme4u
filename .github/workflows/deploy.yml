@@ -164,6 +164,45 @@ jobs:
           docker tag "$DEPLOY_IMAGE" "$IMAGE:latest"
           docker push "$IMAGE:latest"
 
+      - name: Prune old VPS image tags
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" bash -s -- "$IMAGE" "$DEPLOY_IMAGE" <<'REMOTE_PRUNE'
+          set -euo pipefail
+          repo="$1"
+          current="$2"
+          old_tags=$(docker images "$repo" --format '{{.Repository}}:{{.Tag}}' \
+            | grep ':sha-' \
+            | awk -v current="$current" 'NR > 5 && $0 != current { print }' || true)
+          if [ -n "$old_tags" ]; then
+            printf '%s\n' "$old_tags" | xargs -r docker rmi >/dev/null 2>&1 || true
+          fi
+          echo "vps_image_retention=keep_5_sha_tags"
+          REMOTE_PRUNE
+
+      - name: Prune old GHCR versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          package="${GITHUB_REPOSITORY#*/}"
+          package="${package,,}"
+          endpoint="users/$owner/packages/container/$package/versions"
+          if ! ids=$(gh api "$endpoint?per_page=100" --jq 'sort_by(.created_at) | reverse | .[5:] | .[].id' 2>/tmp/meme4u-ghcr-prune.err); then
+            echo "::warning::Unable to list GHCR package versions for retention cleanup: $(cat /tmp/meme4u-ghcr-prune.err)"
+            exit 0
+          fi
+          for id in $ids; do
+            if ! gh api --method DELETE "$endpoint/$id" >/dev/null 2>/tmp/meme4u-ghcr-delete.err; then
+              echo "::warning::Unable to delete old GHCR version $id: $(cat /tmp/meme4u-ghcr-delete.err)"
+            fi
+          done
+          echo "ghcr_image_retention=keep_5_recent_versions"
+
       - name: Remove temporary GHCR auth
         if: always()
         env:
