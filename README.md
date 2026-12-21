@@ -4,7 +4,7 @@
 
 > Make a meme. Leave no trace.
 
-meme4u is a meme and GIF maker that runs entirely in your browser. Drop in an image or animated GIF, add text, emoji and your own stickers, then export. There is no server-side processing, no upload and no account: your images never leave your device.
+meme4u is a meme and GIF maker. Drop in an image or animated GIF, add text, emoji and your own stickers, then export. Everyday editing and export run entirely in your browser, with no upload and no account: your images never leave your device. Optional AI features are the only exception and go through meme4u's own small Node server (see [AI backend](#ai-backend-byok-hosts-and-turnstile)).
 
 ## Features
 
@@ -16,7 +16,7 @@ meme4u is a meme and GIF maker that runs entirely in your browser. Drop in an im
 - **Mixed Chinese and English**: line wrapping that handles both, with bundled fonts so exports look the same everywhere
 - **Export**: PNG or JPG at full resolution, copy PNG straight to the clipboard, or encode a new GIF locally
 - **Bilingual interface & themes**: English and Chinese, light and dark themes following your system preferences
-- **Private by design**: a static site with no backend, zero third-party CDNs, and a strict build-time CSP
+- **Private by design**: editing and export stay in your browser with no upload; only optional AI requests go through a small same-origin Node server proxy (custom BYOK hosts are gated by Turnstile). Zero third-party CDNs, and a strict build-time CSP
 
 ## Tech stack
 
