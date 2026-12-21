@@ -246,8 +246,8 @@ const zh: Record<MessageKey, string> = {
   'theme.toDark': '切换到深色主题',
 
   'action.undo': '撤销',
-  'action.redo': '恢复',
-  'action.resetEdits': '重做',
+  'action.redo': '重做',
+  'action.resetEdits': '重置',
   'action.resetEditsTitle': '清空当前所有修改，重新做这张图（可撤销）',
   'action.new': '新建',
   'action.export': '导出',
